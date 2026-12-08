@@ -1,22 +1,30 @@
-# Changelog
-
 ## Unreleased
 
+## 0.6.1 - 2026-12-08
+
 ### Fixed
+- Avoid false Wayland “not responding” notifications by disabling swap-interval VSync only in Wayland sessions; X11 keeps its existing VSync behavior.
 - Correct Images to PDF move-down indexing and preserve manual ordering after arrow-button reorders.
 - Make wizard step buttons navigable, reset per-tool quality defaults, and trim text before generating QR codes.
 - Preserve JSON object key order and completed batch outputs after later failures or cancellation; verify that converters created their expected output files.
-- Preserve animated GIFs during Resize, Compress, and Grayscale by coalescing frames; limit GIF and multi-page TIFF inputs to one PDF page per selected source.
-- Account for display-matrix rotation in Video Sticker crop geometry and align odd-sized video frames for H.264 output.
+- Detect CSV separators and decode UTF-8 or Windows-1251 exports, including Russian Excel files; warn about spreadsheet conversions that may alter inferred cell types or omit worksheets.
+- Preserve animated GIFs during Resize, Compress, and Grayscale; limit GIF and multi-page TIFF inputs to one PDF page per selected source.
+- Account for display-matrix rotation in Video Sticker crop geometry, derive duration from stream timing when needed, and align odd-sized H.264 frames.
 - Tone-map PQ/HLG HDR video to SDR BT.709 when FFmpeg's zscale filter is available; refuse unsafe fallback conversion otherwise.
-- Retain files dropped during active conversions and resolve the configured XDG Downloads folder, including localized paths.
-- Remove source metadata from ordinary video conversions and set the WebM output pixel format explicitly.
-- Re-detect ImageMagick binaries after installation and cache FFmpeg frame-sync options only after successful detection.
-- Add time limits and stronger cleanup for external conversion commands; preserve completed outputs when a batch fails.
+- Retain files dropped during active conversions, recursively import supported files from dropped folders without following symlinks, and resolve localized XDG Downloads paths.
+- Remove inherited source metadata from ordinary media conversions; explicitly set the WebM output pixel format.
+- Re-detect ImageMagick after installation and cache FFmpeg capability options only after successful detection.
+- Support HEIC/HEIF inputs, safer image dimension and pixel-area limits, one-sided resizing without upscaling, lossless PNG compression controls, and auto-oriented metadata-stripped OCR.
+- Stage Images to PDF workspaces on the destination filesystem and bound output-pipe draining when helper processes outlive the main command.
+- Use FFprobe output flags compatible with older Ubuntu 22.04 packages in preview and sticker export.
 
 ### Improved
-- Extend Rust tests for page ordering, GIF/TIFF frame selection, localized Downloads paths, image sequence handling, HDR detection, and video orientation.
-- Validate the complete Cargo dependency graph in CI and keep the committed lockfile synchronized with enabled features.
+- Harden external conversion paths and process cleanup; add time limits where supported and preserve completed outputs when a batch fails.
+- Require interactive installer consent before system package changes; validate release asset URLs and SHA-256 digests.
+- Verify the Fedora RPM signing-key digest and pinned fingerprint, then verify RPM signatures before importing the public key.
+- Pin the optional rembg CPU/CLI installer to version 2.0.87 and pin GitHub Actions to immutable commit SHAs.
+- Keep build.sh non-mutating, update Arch package CI to avoid partial upgrades, and expand Rust and conversion regression tests.
+- Validate the complete Cargo dependency graph in CI and keep Cargo.lock synchronized with enabled features.
 
 ## 0.5.1
 
