@@ -1003,11 +1003,25 @@ pub fn run() -> eframe::Result<()> {
     #[cfg(unix)]
     install_graceful_shutdown_handlers();
 
+    // Mesa's Wayland EGL swap path may block the UI thread while waiting for
+    // a frame callback. During that wait, winit cannot dispatch xdg_toplevel
+    // pings, so the compositor can incorrectly mark the window as unresponsive.
+    // eframe already schedules repaints on demand, so disable swap-interval
+    // VSync on Wayland only; keep the default behavior on other backends.
+    let wayland_session = cfg!(target_os = "linux")
+        && (std::env::var("WAYLAND_DISPLAY")
+            .map(|value| !value.is_empty())
+            .unwrap_or(false)
+            || std::env::var("WAYLAND_SOCKET")
+                .map(|value| !value.is_empty())
+                .unwrap_or(false));
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1240.0, 900.0])
             .with_min_inner_size([720.0, 520.0])
             .with_drag_and_drop(true),
+        vsync: !wayland_session,
         ..Default::default()
     };
 
