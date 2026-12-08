@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 - 2026-12-08
 
 ### Fixed
+- Avoid false Wayland “not responding” notifications by disabling swap-interval VSync only in Wayland sessions, preventing Mesa/EGL frame waits from starving Winit event dispatch; X11 keeps its existing VSync behavior.
 - Correct Images to PDF move-down indexing and preserve manual ordering after arrow-button reorders.
 - Make wizard step buttons navigable, reset per-tool quality defaults, and trim text before generating QR codes.
 - Preserve JSON object key order and completed batch outputs after later failures or cancellation; verify that converters created their expected output files.
@@ -15,6 +16,10 @@
 - Add time limits and stronger cleanup for external conversion commands; preserve completed outputs when a batch fails.
 
 ### Improved
+- Detect CSV delimiters and stream-decode UTF-8 and Windows-1251 files, including Russian Excel exports; warn about CSV/XLSX conversions that may alter inferred cell types.
+- Support HEIC/HEIF inputs, safer image dimension and pixel-area limits, one-sided resizing without upscaling, lossless PNG compression controls, and auto-oriented metadata-stripped OCR.
+- Harden conversion and installation flows with bounded process-output draining, safer temporary workspaces, interactive installer consent, release asset URL/digest validation, and RPM key/signature verification.
+- Pin the optional rembg CPU/CLI installer and fix AppImage launcher permissions in CI so Fedora, DEB, AppImage, and Arch packages build together.
 - Extend Rust tests for page ordering, GIF/TIFF frame selection, localized Downloads paths, image sequence handling, HDR detection, and video orientation.
 - Validate the complete Cargo dependency graph in CI and keep the committed lockfile synchronized with enabled features.
 
