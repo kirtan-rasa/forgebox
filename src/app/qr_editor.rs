@@ -142,7 +142,7 @@ impl QrCodeEditor {
                 columns[0].add_space(12.0);
                 actions.choose_logo = self.render_appearance(&mut columns[0], dialog_open);
                 actions.merge(self.render_preview(
-                    &mut columns[1], output_dir, running, queue_mode,
+                    &mut columns[1], output_dir, dialog_open, running, queue_mode,
                 ));
             });
         } else {
@@ -150,7 +150,7 @@ impl QrCodeEditor {
             ui.add_space(12.0);
             actions.choose_logo = self.render_appearance(ui, dialog_open);
             ui.add_space(12.0);
-            actions.merge(self.render_preview(ui, output_dir, running, queue_mode));
+            actions.merge(self.render_preview(ui, output_dir, dialog_open, running, queue_mode));
         }
         actions
     }
@@ -158,7 +158,7 @@ impl QrCodeEditor {
     fn render_content(&mut self, ui: &mut egui::Ui) {
         egui::Frame::none()
             .fill(CARD)
-            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
             .rounding(7.0)
             .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
@@ -310,7 +310,7 @@ impl QrCodeEditor {
                         .color(if active { CYAN_SOFT } else { TEXT_SECONDARY }),
                 )
                 .fill(if active { ACTIVE_BG } else { INPUT })
-                .stroke(Stroke::new(1.0, if active { ACCENT } else { BORDER_SUBTLE }))
+                .stroke(Stroke::new(1.0_f32, if active { ACCENT } else { BORDER_SUBTLE }))
                 .min_size(Vec2::new(67.0, 54.0));
                 if ui.add(button).clicked() {
                     self.content_type = kind;
@@ -323,7 +323,7 @@ impl QrCodeEditor {
         let mut choose_logo = false;
         egui::Frame::none()
             .fill(CARD)
-            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
             .rounding(7.0)
             .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
@@ -417,6 +417,7 @@ impl QrCodeEditor {
         &mut self,
         ui: &mut egui::Ui,
         output_dir: &std::path::Path,
+        dialog_open: bool,
         running: bool,
         queue_mode: bool,
     ) -> QrEditorActions {
@@ -425,7 +426,7 @@ impl QrCodeEditor {
         let can_export = options.is_some() && !running;
         egui::Frame::none()
             .fill(CARD)
-            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
             .rounding(7.0)
             .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
@@ -441,7 +442,7 @@ impl QrCodeEditor {
                 ui.vertical_centered(|ui| {
                     egui::Frame::none()
                         .fill(self.background)
-                        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                         .rounding(8.0)
                         .inner_margin(egui::Margin::same(8.0))
                         .show(ui, |ui| {
@@ -490,7 +491,7 @@ impl QrCodeEditor {
                         ).truncate());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!running, egui::Button::new("Browse…")).clicked() {
+                        if ui.add_enabled(!dialog_open && !running, egui::Button::new("Browse…")).clicked() {
                             actions.choose_output_folder = true;
                         }
                     });

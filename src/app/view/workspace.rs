@@ -948,7 +948,7 @@ impl ForgeApp {
             ui.add_space(12.0);
             egui::Frame::none()
                 .fill(STATUS_RUNNING)
-                .stroke(Stroke::new(1.0, STATUS_RUNNING_BORDER))
+                .stroke(Stroke::new(1.0_f32, STATUS_RUNNING_BORDER))
                 .rounding(8.0)
                 .inner_margin(egui::Margin::symmetric(12.0, 10.0))
                 .show(ui, |ui| {
@@ -993,7 +993,7 @@ impl ForgeApp {
         ui.add_space(12.0);
         egui::Frame::none()
             .fill(fill)
-            .stroke(Stroke::new(1.0, edge))
+            .stroke(Stroke::new(1.0_f32, edge))
             .rounding(8.0)
             .inner_margin(egui::Margin::symmetric(12.0, 10.0))
             .show(ui, |ui| {
@@ -1033,7 +1033,7 @@ impl ForgeApp {
 fn render_studio_stepper(ui: &mut egui::Ui, labels: [&str; 3]) {
     egui::Frame::none()
         .fill(PANEL)
-        .stroke(Stroke::new(1.0, Color32::from_rgb(24, 76, 106)))
+        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(24, 76, 106)))
         .rounding(7.0)
         .inner_margin(egui::Margin::symmetric(12.0, 8.0))
         .show(ui, |ui| {
@@ -1060,9 +1060,9 @@ fn render_studio_stepper(ui: &mut egui::Ui, labels: [&str; 3]) {
                             let y = rect.center().y;
                             let start = egui::pos2(rect.left() + 2.0, y);
                             let tip = egui::pos2(rect.right() - 5.0, y);
-                            ui.painter().line_segment([start, tip], Stroke::new(1.3, BORDER));
-                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y - 3.0), tip], Stroke::new(1.3, BORDER));
-                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y + 3.0), tip], Stroke::new(1.3, BORDER));
+                            ui.painter().line_segment([start, tip], Stroke::new(1.3_f32, BORDER));
+                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y - 3.0), tip], Stroke::new(1.3_f32, BORDER));
+                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y + 3.0), tip], Stroke::new(1.3_f32, BORDER));
                         }
                     }
                 },

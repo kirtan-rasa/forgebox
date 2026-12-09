@@ -35,7 +35,7 @@ impl ForgeApp {
                         ui.vertical(|ui| {
                             ui.label(RichText::new(format!("{:02}. {}", index + 1, entry.tool_name)).strong().size(12.0));
                             let input_label = if entry.job.tool == ToolId::GenerateQr {
-                                "QR code · local generation".to_owned()
+                                "QR code".to_owned()
                             } else if entry.file_count == 0 {
                                 "No input files".to_owned()
                             } else if entry.file_count == 1 {

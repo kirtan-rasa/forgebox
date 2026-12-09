@@ -420,7 +420,7 @@ impl VideoStickerEditor {
         if self.path.is_none() {
             egui::Frame::none()
                 .fill(CARD)
-                .stroke(Stroke::new(1.0, BORDER))
+                .stroke(Stroke::new(1.0_f32, BORDER))
                 .rounding(8.0)
                 .inner_margin(egui::Margin::same(18.0))
                 .show(ui, |ui| {
@@ -446,7 +446,7 @@ impl VideoStickerEditor {
         ui.horizontal(|ui| {
             egui::Frame::none()
                 .fill(CARD)
-                .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                 .rounding(7.0)
                 .inner_margin(egui::Margin::symmetric(11.0, 8.0))
                 .show(ui, |ui| {
@@ -480,7 +480,7 @@ impl VideoStickerEditor {
         if let Some(error) = &self.error {
             egui::Frame::none()
                 .fill(STATUS_ERROR)
-                .stroke(Stroke::new(1.0, STATUS_ERROR_BORDER))
+                .stroke(Stroke::new(1.0_f32, STATUS_ERROR_BORDER))
                 .rounding(7.0)
                 .inner_margin(egui::Margin::same(12.0))
                 .show(ui, |ui| { ui.colored_label(RED, error); });
@@ -489,7 +489,7 @@ impl VideoStickerEditor {
         let Some(info) = self.info else {
             egui::Frame::none()
                 .fill(CARD)
-                .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                 .rounding(8.0)
                 .inner_margin(egui::Margin::same(28.0))
                 .show(ui, |ui| {
@@ -506,17 +506,17 @@ impl VideoStickerEditor {
         if available_width >= 760.0 {
             ui.columns(2, |columns| {
                 self.render_studio_clip_column(&mut columns[0], info, preview_max_height);
-                actions = self.render_studio_inspector(
+                self.render_studio_inspector(
                     &mut columns[1], info, preview_max_height, output_dir,
-                    running, queue_mode, actions,
+                    dialog_open, running, queue_mode, &mut actions,
                 );
             });
         } else {
             self.render_studio_clip_column(ui, info, preview_max_height);
             ui.add_space(12.0);
-            actions = self.render_studio_inspector(
+            self.render_studio_inspector(
                 ui, info, preview_max_height, output_dir,
-                running, queue_mode, actions,
+                dialog_open, running, queue_mode, &mut actions,
             );
         }
 
@@ -540,7 +540,7 @@ impl VideoStickerEditor {
     ) {
         egui::Frame::none()
             .fill(CARD)
-            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
             .rounding(8.0)
             .inner_margin(egui::Margin::same(13.0))
             .show(ui, |ui| {
@@ -554,7 +554,7 @@ impl VideoStickerEditor {
                 ui.add_space(9.0);
                 egui::Frame::none()
                     .fill(PREVIEW)
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .stroke(Stroke::new(1.0_f32, BORDER))
                     .rounding(7.0)
                     .inner_margin(egui::Margin::same(7.0))
                     .show(ui, |preview_ui| {
@@ -609,7 +609,7 @@ impl VideoStickerEditor {
                 ui.add_space(10.0);
                 egui::Frame::none()
                     .fill(PANEL)
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .stroke(Stroke::new(1.0_f32, BORDER))
                     .rounding(7.0)
                     .inner_margin(egui::Margin::symmetric(10.0, 9.0))
                     .show(ui, |timeline_ui| {
@@ -640,13 +640,14 @@ impl VideoStickerEditor {
         info: VideoInfo,
         preview_max_height: f32,
         output_dir: &Path,
+        dialog_open: bool,
         running: bool,
         queue_mode: bool,
-        mut actions: VideoStickerActions,
-    ) -> VideoStickerActions {
+        actions: &mut VideoStickerActions,
+    ) {
         egui::Frame::none()
             .fill(CARD)
-            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+            .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
             .rounding(8.0)
             .inner_margin(egui::Margin::same(13.0))
             .show(ui, |ui| {
@@ -661,7 +662,7 @@ impl VideoStickerEditor {
                 ui.label(RichText::new("Framing").size(11.0).color(TEXT_SECONDARY));
                 egui::Frame::none()
                     .fill(INPUT)
-                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                     .rounding(6.0)
                     .inner_margin(egui::Margin::symmetric(10.0, 8.0))
                     .show(ui, |ui| {
@@ -696,7 +697,7 @@ impl VideoStickerEditor {
                 ui.label(RichText::new("STICKER PREVIEW").strong().size(10.5).color(CYAN));
                 egui::Frame::none()
                     .fill(Color32::BLACK)
-                    .stroke(Stroke::new(1.0, BORDER))
+                    .stroke(Stroke::new(1.0_f32, BORDER))
                     .rounding(8.0)
                     .inner_margin(egui::Margin::same(5.0))
                     .show(ui, |preview_ui| {
@@ -731,7 +732,7 @@ impl VideoStickerEditor {
                 ui.label(RichText::new("OUTPUT FOLDER").size(9.5).strong().color(CYAN));
                 ui.horizontal(|ui| {
                     ui.add(egui::Label::new(RichText::new(output_dir.display().to_string()).size(10.0).color(TEXT_SECONDARY)).truncate());
-                    if ui.add_enabled(!running, egui::Button::new("Browse…")).clicked() {
+                    if ui.add_enabled(!dialog_open && !running, egui::Button::new("Browse…")).clicked() {
                         actions.choose_output_folder = true;
                     }
                 });
@@ -746,7 +747,6 @@ impl VideoStickerEditor {
                     actions.export = true;
                 }
             });
-        actions
     }
 
     pub(super) fn render(&mut self, ui: &mut egui::Ui) {

@@ -93,7 +93,7 @@ pub(super) fn paint_davinci_resolve_icon(
     let tile = egui::Rect::from_center_size(center, Vec2::splat(size));
     painter.rect_filled(tile, 3.0, Color32::from_rgb(25, 43, 62));
 
-    let mut draw_petal = |origin: egui::Pos2, direction: Vec2, color: Color32| {
+    let draw_petal = |origin: egui::Pos2, direction: Vec2, color: Color32| {
         let direction = direction.normalized();
         let side = Vec2::new(-direction.y, direction.x);
         let radius = size * 0.18;
