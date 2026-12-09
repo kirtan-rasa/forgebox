@@ -73,8 +73,14 @@ impl ForgeApp {
 
             // One connected wizard bar. Tools without options expose only Files and Save.
             let visible_steps = self.wizard_step_sequence();
-            let first_label = if self.selected_tool == ToolId::GenerateQr { "Content" } else if self.selected_tool == ToolId::VideoSticker { "Video" } else { "Files" };
-            let options_label = if self.selected_tool == ToolId::VideoSticker { "Edit" } else { "Options" };
+            let first_label = if self.selected_tool == ToolId::VideoSticker { "Video" } else { "Files" };
+            let options_label = if self.selected_tool == ToolId::VideoSticker {
+                "Edit"
+            } else if self.selected_tool == ToolId::GenerateQr {
+                "Create"
+            } else {
+                "Options"
+            };
             egui::Frame::none()
                 .fill(PANEL)
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(24, 76, 106)))
@@ -159,7 +165,7 @@ impl ForgeApp {
                                     } else if visible_index == current_index + 1 {
                                         let can_advance = match self.wizard_step {
                                             0 => self.can_advance_from_files(),
-                                            1 => self.selected_tool != ToolId::GenerateQr || !self.text.trim().is_empty(),
+                                            1 => self.can_advance_from_options(),
                                             _ => false,
                                         };
                                         if can_advance {
@@ -188,7 +194,7 @@ impl ForgeApp {
                         row_ui.allocate_ui_with_layout(Vec2::new(controls_width, 40.0), Layout::right_to_left(Align::Center), |ui| {
                             let can_next = match self.wizard_step {
                                 0 => self.can_advance_from_files(),
-                                1 => self.selected_tool != ToolId::GenerateQr || !self.text.trim().is_empty(),
+                                1 => self.can_advance_from_options(),
                                 _ => false,
                             };
                             let current_index = visible_steps.iter().position(|step_id| *step_id == self.wizard_step).unwrap_or(0);
