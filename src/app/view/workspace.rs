@@ -26,54 +26,44 @@ impl ForgeApp {
             // Keep title, stepper and navigation outside the scroll area. Only the active step content scrolls.
             // This prevents egui from restoring a stale scroll offset above the upload panel.
             ui.set_width(ui.available_width());
-            if matches!(self.selected_tool, ToolId::GenerateQr | ToolId::VideoSticker) {
+            if self.selected_tool == ToolId::GenerateQr {
                 self.render_studio_workspace(ui, dragging_external_files);
                 return;
             }
-            let tool = info(self.selected_tool);
-            ui.add_space(6.0);
-            // Compact, centered tool heading: constrain the card width as well as
-            // centering its text. Use the standard UI font; hierarchy comes from size/weight.
-            let full_header_width = ui.available_width();
-            let header_width = full_header_width.min(if compact_ui { 520.0 } else { 840.0 });
-            ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                egui::Frame::none()
-                    .fill(CARD)
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-                    .rounding(6.0)
-                    .inner_margin(egui::Margin { left: 12.0, right: 12.0, top: 9.0, bottom: 9.0 })
-                    .show(ui, |ui| {
-                        ui.set_width((header_width - 24.0).max(1.0));
-                        ui.vertical_centered(|ui| {
-                            ui.label(
-                                RichText::new(tool.name)
+            if self.selected_tool != ToolId::VideoSticker {
+                let tool = info(self.selected_tool);
+                ui.add_space(6.0);
+                let full_header_width = ui.available_width();
+                let header_width = full_header_width.min(if compact_ui { 520.0 } else { 840.0 });
+                ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                    egui::Frame::none()
+                        .fill(CARD)
+                        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                        .rounding(6.0)
+                        .inner_margin(egui::Margin { left: 12.0, right: 12.0, top: 9.0, bottom: 9.0 })
+                        .show(ui, |ui| {
+                            ui.set_width((header_width - 24.0).max(1.0));
+                            ui.vertical_centered(|ui| {
+                                ui.label(RichText::new(tool.name)
                                     .size(if compact_ui { 22.0 } else { 29.0 })
-                                    .strong()
-                                    .color(CYAN),
-                            );
-                            ui.add_space(3.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(tool.description)
-                                        .size(13.0)
+                                    .strong().color(CYAN));
+                                ui.add_space(3.0);
+                                ui.add(egui::Label::new(
+                                    RichText::new(tool.description).size(13.0)
                                         .color(Color32::from_rgb(111, 163, 194)),
-                                )
-                                .halign(Align::Center)
-                                .wrap(),
-                            );
-                            ui.add(
-                                egui::Label::new(
+                                ).halign(Align::Center).wrap());
+                                ui.add(egui::Label::new(
                                     RichText::new(format!("Requires: {}", tool.dependencies))
-                                        .size(10.5)
-                                        .color(MUTED),
-                                )
-                                .halign(Align::Center)
-                                .wrap(),
-                            );
+                                        .size(10.5).color(MUTED),
+                                ).halign(Align::Center).wrap());
+                            });
                         });
-                    });
-            });
-            ui.add_space(7.0);
+                });
+                ui.add_space(7.0);
+            } else {
+                // Keep the existing sticker editor and wizard; hide only its large banner.
+                ui.add_space(6.0);
+            }
 
             // One connected wizard bar. Tools without options expose only Files and Save.
             let visible_steps = self.wizard_step_sequence();
@@ -892,57 +882,6 @@ impl ForgeApp {
         });
     }
 
-    fn render_studio_workspace(
-        &mut self,
-        ui: &mut egui::Ui,
-        dragging_external_files: bool,
-    ) {
-        let is_qr = self.selected_tool == ToolId::GenerateQr;
-        render_studio_stepper(
-            ui,
-            if is_qr { ["CONTENT", "DESIGN", "EXPORT"] } else { ["CLIP", "FRAME", "EXPORT"] },
-        );
-        ui.add_space(14.0);
-
-        egui::ScrollArea::vertical()
-            .id_salt(("forgebox-studio-scroll", self.selected_tool))
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                if dragging_external_files && !self.running {
-                    ui.label(RichText::new("Drop files to add them").strong().color(CYAN));
-                    ui.add_space(7.0);
-                }
-
-                if self.selected_tool == ToolId::GenerateQr {
-                    let actions = self.qr_editor.render(
-                        ui,
-                        self.dialog_open,
-                        self.running,
-                        self.queue_mode,
-                        &self.output_dir,
-                    );
-                    if actions.choose_logo { self.choose_qr_logo(); }
-                    if actions.choose_output_folder { self.choose_output_folder(); }
-                    if actions.export { self.start_job(); }
-                } else {
-                    let actions = self.video_sticker.render_studio(
-                        ui,
-                        self.dialog_open,
-                        self.running,
-                        self.queue_mode,
-                        &self.output_dir,
-                    );
-                    if actions.choose_video { self.choose_files(); }
-                    if actions.choose_output_folder { self.choose_output_folder(); }
-                    if actions.export { self.start_job(); }
-                }
-            });
-
-        self.render_studio_status(ui);
-        self.render_queue(ui);
-    }
-
     fn render_studio_status(&mut self, ui: &mut egui::Ui) {
         if self.running {
             ui.add_space(12.0);
@@ -1029,44 +968,3 @@ impl ForgeApp {
             });
     }
 }
-
-fn render_studio_stepper(ui: &mut egui::Ui, labels: [&str; 3]) {
-    egui::Frame::none()
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(24, 76, 106)))
-        .rounding(7.0)
-        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
-        .show(ui, |ui| {
-            let width = ui.available_width();
-            let step_width = (width - 72.0).max(0.0) / 3.0;
-            ui.allocate_ui_with_layout(
-                Vec2::new(width, 38.0),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    for (index, label) in labels.iter().enumerate() {
-                        ui.add_sized(
-                            [step_width, 34.0],
-                            egui::Button::new(
-                                RichText::new(format!("{}  {}", index + 1, label))
-                                    .font(FontId::monospace(11.0))
-                                    .strong()
-                                    .color(if index == 0 { CYAN } else { MUTED }),
-                            )
-                            .fill(if index == 0 { ACTIVE_BG } else { Color32::TRANSPARENT })
-                            .stroke(Stroke::NONE),
-                        );
-                        if index < 2 {
-                            let (rect, _) = ui.allocate_exact_size(Vec2::new(36.0, 24.0), egui::Sense::hover());
-                            let y = rect.center().y;
-                            let start = egui::pos2(rect.left() + 2.0, y);
-                            let tip = egui::pos2(rect.right() - 5.0, y);
-                            ui.painter().line_segment([start, tip], Stroke::new(1.3_f32, BORDER));
-                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y - 3.0), tip], Stroke::new(1.3_f32, BORDER));
-                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y + 3.0), tip], Stroke::new(1.3_f32, BORDER));
-                        }
-                    }
-                },
-            );
-        });
-}
-
