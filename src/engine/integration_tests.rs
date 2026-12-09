@@ -7,6 +7,7 @@ use super::{
     JobOptions, PdfCompressionProfile, PdfImageFormat, PdfRotation, ResolveProfile,
 };
 use crate::catalog::ToolId;
+use crate::qr::QrCodeOptions;
 use image::{Rgba, RgbaImage};
 use std::ffi::OsString;
 use std::fs;
@@ -317,7 +318,12 @@ fn image_tool_paths_work_with_real_imagemagick_exiftool_and_tesseract() {
         ToolId::GenerateQr,
         Vec::new(),
         ws.path("qr"),
-        JobOptions::GenerateQr { text: "https://example.com/forgebox".into() },
+        JobOptions::GenerateQr {
+            options: QrCodeOptions {
+                payload: "https://example.com/forgebox".into(),
+                ..QrCodeOptions::default()
+            },
+        },
     )).expect("generate QR");
     outputs(&qr, 1);
     image::open(&qr[0]).expect("QR is a valid PNG");

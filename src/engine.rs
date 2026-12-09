@@ -21,13 +21,13 @@ use self::images::{images_to_pdf, long_png_to_pdf};
 use self::media::{convert_audio, convert_davinci_resolve, convert_video, convert_video_sticker, convert_video_to_gif, extract_audio};
 use self::job::{MAX_IMAGE_RESIZE_DIMENSION, MAX_IMAGE_RESIZE_PIXELS};
 use self::pdf::{parse_pdf_page_order, parse_pdf_page_range, pdf_page_count};
+use crate::qr::render_qr;
 pub use self::job::{
     AudioFormat, DataFormat, ImageFormat, Job, JobOptions, PdfCompressionProfile,
     PdfImageFormat, PdfRotation, ResolveProfile, VideoFormat, VideoPreset, VideoStickerFit,
 };
 pub use self::control::ExecutionControl;
 
-use qrcode::QrCode;
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fs;
@@ -280,19 +280,10 @@ fn execute_job(job: Job) -> Result<Vec<PathBuf>, String> {
             let _ = fs::remove_dir_all(&temp);
             result
         }),
-        (Tool::GenerateQr, Options::GenerateQr { text }) => {
-            let text = text.trim();
-            if text.is_empty() {
-                return Err("Enter text or a URL for the QR code.".into());
-            }
+        (Tool::GenerateQr, Options::GenerateQr { options }) => {
+            let qr_image = render_qr(options, 1_024)?;
             let reservation = reserve_unique_path(&job.output_dir, "qr-code", "png")?;
             let out = reservation.path().to_path_buf();
-            let code = QrCode::new(text.as_bytes())
-                .map_err(|error| format!("Could not generate the QR code: {error}"))?;
-            let qr_image = code
-                .render::<image::Luma<u8>>()
-                .min_dimensions(320, 320)
-                .build();
             if let Err(error) = qr_image.save(&out) {
                 let _ = fs::remove_file(&out);
                 return Err(format!("Failed to save the QR code: {error}"));
