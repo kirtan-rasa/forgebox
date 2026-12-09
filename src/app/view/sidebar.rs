@@ -18,7 +18,7 @@ impl ForgeApp {
                 ui.vertical_centered(|ui| {
                     ui.label(
                         RichText::new("ForgeBox")
-                            .font(egui::FontId::proportional(17.0))
+                            .font(egui::FontId::proportional(20.0))
                             .strong()
                             .color(CYAN)
                     );
@@ -127,7 +127,7 @@ impl ForgeApp {
             ctx.layer_painter(sidebar.response.layer_id).line_segment(
                 [
                     egui::pos2(rect.left() + 10.0, y),
-                    egui::pos2(rect.right() - 1.0, y),
+                    egui::pos2(rect.right() + 9.0, y),
                 ],
                 stroke,
             );
