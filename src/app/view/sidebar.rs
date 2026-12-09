@@ -1,6 +1,6 @@
 use super::ForgeApp;
 use super::super::theme::*;
-use super::icons::{glyph_text, icon_font, paint_davinci_resolve_icon};
+use super::icons::{glyph_text, icon_font, paint_davinci_resolve_icon, paint_telegram_icon};
 use super::widgets::nav_button;
 use crate::catalog::{Category, TOOLS};
 use eframe::egui::{self, RichText, Stroke, Vec2};
@@ -104,6 +104,12 @@ impl ForgeApp {
                         }
                         if tool.id == crate::catalog::ToolId::DavinciResolve {
                             paint_davinci_resolve_icon(
+                                ui.painter(),
+                                rect.left_center() + Vec2::new(20.0, 0.0),
+                                16.0,
+                            );
+                        } else if tool.id == crate::catalog::ToolId::VideoSticker {
+                            paint_telegram_icon(
                                 ui.painter(),
                                 rect.left_center() + Vec2::new(20.0, 0.0),
                                 16.0,

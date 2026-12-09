@@ -128,6 +128,25 @@ pub(super) fn paint_davinci_resolve_icon(
     );
 }
 
+pub(super) fn paint_telegram_icon(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    size: f32,
+) {
+    use egui::{Color32, Shape, Stroke, Vec2};
+
+    painter.circle_filled(center, size * 0.5, Color32::from_rgb(42, 171, 238));
+    let points = vec![
+        center + Vec2::new(size * 0.36, -size * 0.29),
+        center + Vec2::new(-size * 0.34, -size * 0.06),
+        center + Vec2::new(-size * 0.10, size * 0.06),
+        center + Vec2::new(-size * 0.02, size * 0.34),
+        center + Vec2::new(size * 0.11, size * 0.16),
+        center + Vec2::new(size * 0.24, size * 0.25),
+    ];
+    painter.add(Shape::convex_polygon(points, Color32::WHITE, Stroke::NONE));
+}
+
 pub(super) fn glyph_text(icons_loaded: bool, glyph: &str) -> &str {
     if icons_loaded { return glyph; }
     match glyph {

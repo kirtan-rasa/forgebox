@@ -2,6 +2,7 @@
 
 ### Improved
 - Use the ForgeBox app mark in the sidebar, replace mismatched tool glyphs, identify the DaVinci Resolve export with its brand mark, and combine GIF export with Video Converter.
+- Replace the basic QR text field with a local QR studio for website, Wi-Fi, contact, email, SMS, phone, and text payloads, with live preview, colours, dot styles, and an optional center logo. Remove the redundant QR input step and use the Telegram mark for the video-sticker tool.
 
 ## 0.6.1 - 2026-12-08
 
