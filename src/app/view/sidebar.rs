@@ -7,7 +7,7 @@ use eframe::egui::{self, RichText, Stroke, Vec2};
 
 impl ForgeApp {
     pub(super) fn render_sidebar(&mut self, ctx: &egui::Context, sidebar_width: f32, compact_ui: bool) {
-        let mut divider: Option<(f32, Stroke)> = None;
+        let mut divider: Option<(egui::Pos2, Stroke)> = None;
         let sidebar = egui::SidePanel::left("forge-sidebar")
             .exact_width(sidebar_width)
             .resizable(false)
@@ -27,7 +27,10 @@ impl ForgeApp {
                 // This inner UI is clipped to the content area. Remember the
                 // divider position and paint it later against the full panel rect.
                 divider = Some((
-                    ui.cursor().top() + 0.5,
+                    egui::pos2(
+                        ui.available_rect_before_wrap().left(),
+                        ui.cursor().top() + 0.5,
+                    ),
                     ui.visuals().widgets.noninteractive.bg_stroke,
                 ));
                 ui.add_space(1.0);
@@ -122,13 +125,17 @@ impl ForgeApp {
                 });
             });
 
-        if let Some((y, stroke)) = divider {
-            let rect = sidebar.response.rect;
-            ctx.layer_painter(sidebar.response.layer_id).line_segment(
-                [
-                    egui::pos2(rect.left() + 10.0, y),
-                    egui::pos2(rect.right() + 9.0, y),
-                ],
+        if let Some((start, stroke)) = divider {
+            // The content UI is clipped to the inner frame rect. Paint the rule
+            // on its own foreground layer, using the actual outer SidePanel rect
+            // for the endpoint so the right margin is included at every width.
+            let panel_rect = sidebar.response.rect;
+            let painter = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::new("forge-sidebar-header-divider"),
+            ));
+            painter.line_segment(
+                [start, egui::pos2(panel_rect.right(), start.y)],
                 stroke,
             );
         }
