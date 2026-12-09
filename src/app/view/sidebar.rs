@@ -23,15 +23,15 @@ impl ForgeApp {
                     );
                 });
                 ui.add_space(10.0);
-                // Keep the divider aligned with the normal content on the left,
-                // but extend it to the sidebar's visible right edge.
+                // Keep the divider inside the panel's content rectangle.
+                // Using max_rect on both sides preserves the frame's inner
+                // margins at every window size and leaves a clear gap at right.
                 let divider_y = ui.cursor().top() + 0.5;
-                let divider_left = ui.max_rect().left();
-                let divider_right = ui.clip_rect().right() - 1.0;
+                let content_rect = ui.max_rect();
                 ui.painter().line_segment(
                     [
-                        egui::pos2(divider_left, divider_y),
-                        egui::pos2(divider_right, divider_y),
+                        egui::pos2(content_rect.left(), divider_y),
+                        egui::pos2(content_rect.right(), divider_y),
                     ],
                     ui.visuals().widgets.noninteractive.bg_stroke,
                 );
