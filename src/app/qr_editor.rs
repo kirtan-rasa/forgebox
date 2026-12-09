@@ -21,6 +21,21 @@ enum WifiSecurity {
     None,
 }
 
+#[derive(Default)]
+pub(super) struct QrEditorActions {
+    pub choose_logo: bool,
+    pub choose_output_folder: bool,
+    pub export: bool,
+}
+
+impl QrEditorActions {
+    fn merge(&mut self, other: Self) {
+        self.choose_logo |= other.choose_logo;
+        self.choose_output_folder |= other.choose_output_folder;
+        self.export |= other.export;
+    }
+}
+
 pub(super) struct QrCodeEditor {
     content_type: QrContentType,
     website: String,
@@ -109,43 +124,35 @@ impl QrCodeEditor {
         })
     }
 
-    pub(super) fn render(&mut self, ui: &mut egui::Ui, dialog_open: bool) -> bool {
+    pub(super) fn render(
+        &mut self,
+        ui: &mut egui::Ui,
+        dialog_open: bool,
+        running: bool,
+        queue_mode: bool,
+        output_dir: &std::path::Path,
+    ) -> QrEditorActions {
         self.refresh_preview(ui.ctx());
-
-        ui.label(RichText::new("Choose what the QR code should contain. Everything is encoded locally on this device.").size(12.5).color(MUTED));
-        ui.add_space(8.0);
-        self.render_type_picker(ui);
-        ui.add_space(12.0);
-
-        let mut choose_logo = false;
+        let mut actions = QrEditorActions::default();
         let available_width = ui.available_width();
-        if available_width >= 720.0 {
+
+        if available_width >= 760.0 {
             ui.columns(2, |columns| {
                 self.render_content(&mut columns[0]);
-                choose_logo = self.render_design(&mut columns[1], dialog_open);
+                columns[0].add_space(12.0);
+                actions.choose_logo = self.render_appearance(&mut columns[0], dialog_open);
+                actions.merge(self.render_preview(
+                    &mut columns[1], output_dir, running, queue_mode,
+                ));
             });
         } else {
             self.render_content(ui);
             ui.add_space(12.0);
-            choose_logo = self.render_design(ui, dialog_open);
+            actions.choose_logo = self.render_appearance(ui, dialog_open);
+            ui.add_space(12.0);
+            actions.merge(self.render_preview(ui, output_dir, running, queue_mode));
         }
-        choose_logo
-    }
-
-    fn render_type_picker(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            for (kind, label) in [
-                (QrContentType::Website, "Website"),
-                (QrContentType::Text, "Text"),
-                (QrContentType::Wifi, "Wi-Fi"),
-                (QrContentType::Email, "Email"),
-                (QrContentType::Sms, "SMS"),
-                (QrContentType::Phone, "Phone"),
-                (QrContentType::Contact, "Contact"),
-            ] {
-                ui.selectable_value(&mut self.content_type, kind, label);
-            }
-        });
+        actions
     }
 
     fn render_content(&mut self, ui: &mut egui::Ui) {
@@ -153,24 +160,34 @@ impl QrCodeEditor {
             .fill(CARD)
             .stroke(Stroke::new(1.0, BORDER_SUBTLE))
             .rounding(7.0)
-            .inner_margin(egui::Margin::same(13.0))
+            .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("CONTENT").strong().size(10.5).color(CYAN));
-                ui.add_space(9.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("CONTENT TYPE").strong().size(10.5).color(CYAN));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new("Choose what opens after scanning").size(10.0).color(MUTED));
+                    });
+                });
+                ui.add_space(10.0);
+                self.render_type_picker(ui);
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(7.0);
+
                 match self.content_type {
                     QrContentType::Website => {
                         ui.label(RichText::new("Website address").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.website)
                             .desired_width(ui.available_width())
                             .hint_text("https://example.com"));
-                        ui.label(RichText::new("You can paste a full link or enter a domain. Missing https:// is added automatically.").size(10.5).color(MUTED));
+                        ui.label(RichText::new("Paste a full link or enter a domain. https:// is added when needed.").size(10.5).color(MUTED));
                     }
                     QrContentType::Text => {
                         ui.label(RichText::new("Your text").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::multiline(&mut self.text)
                             .desired_width(ui.available_width())
-                            .desired_rows(7)
+                            .desired_rows(5)
                             .hint_text("Write anything you want to share…"));
                     }
                     QrContentType::Wifi => {
@@ -178,7 +195,7 @@ impl QrCodeEditor {
                         ui.add(egui::TextEdit::singleline(&mut self.wifi_name)
                             .desired_width(ui.available_width())
                             .hint_text("My Wi-Fi"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Security").size(12.0).color(TEXT_SECONDARY));
                         egui::ComboBox::from_id_salt("qr-wifi-security")
                             .selected_text(match self.wifi_security {
@@ -193,7 +210,7 @@ impl QrCodeEditor {
                                 ui.selectable_value(&mut self.wifi_security, WifiSecurity::None, "No password");
                             });
                         if self.wifi_security != WifiSecurity::None {
-                            ui.add_space(6.0);
+                            ui.add_space(7.0);
                             ui.label(RichText::new("Password").size(12.0).color(TEXT_SECONDARY));
                             ui.add(egui::TextEdit::singleline(&mut self.wifi_password)
                                 .password(true)
@@ -201,23 +218,22 @@ impl QrCodeEditor {
                                 .hint_text("Network password"));
                         }
                         ui.checkbox(&mut self.wifi_hidden, "Hidden network");
-                        ui.label(RichText::new("Scanning this code lets a supported phone join the network without typing its credentials.").size(10.5).color(MUTED));
                     }
                     QrContentType::Email => {
                         ui.label(RichText::new("Email address").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.email)
                             .desired_width(ui.available_width())
                             .hint_text("hello@example.com"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Subject").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.email_subject)
                             .desired_width(ui.available_width())
                             .hint_text("Optional subject"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Message").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::multiline(&mut self.email_body)
                             .desired_width(ui.available_width())
-                            .desired_rows(4)
+                            .desired_rows(3)
                             .hint_text("Optional message"));
                     }
                     QrContentType::Sms => {
@@ -225,41 +241,40 @@ impl QrCodeEditor {
                         ui.add(egui::TextEdit::singleline(&mut self.sms_number)
                             .desired_width(ui.available_width())
                             .hint_text("+1 555 123 4567"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Message").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::multiline(&mut self.sms_message)
                             .desired_width(ui.available_width())
-                            .desired_rows(4)
-                            .hint_text("Optional message"));
+                            .desired_rows(3)
+                            .hint_text("Write an SMS message…"));
                     }
                     QrContentType::Phone => {
                         ui.label(RichText::new("Phone number").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.phone_number)
                             .desired_width(ui.available_width())
                             .hint_text("+1 555 123 4567"));
-                        ui.label(RichText::new("Scanning this code opens the phone app with the number ready to call.").size(10.5).color(MUTED));
                     }
                     QrContentType::Contact => {
                         ui.label(RichText::new("Name").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.contact_name)
                             .desired_width(ui.available_width())
                             .hint_text("Alex Morgan"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Phone").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.contact_phone)
                             .desired_width(ui.available_width())
                             .hint_text("Optional phone number"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Email").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.contact_email)
                             .desired_width(ui.available_width())
                             .hint_text("Optional email"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Organization").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.contact_organization)
                             .desired_width(ui.available_width())
                             .hint_text("Optional organization"));
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
                         ui.label(RichText::new("Website").size(12.0).color(TEXT_SECONDARY));
                         ui.add(egui::TextEdit::singleline(&mut self.contact_website)
                             .desired_width(ui.available_width())
@@ -276,53 +291,62 @@ impl QrCodeEditor {
             });
     }
 
-    fn render_design(&mut self, ui: &mut egui::Ui, dialog_open: bool) -> bool {
+    fn render_type_picker(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            for (kind, label, glyph) in [
+                (QrContentType::Website, "Website", "↗"),
+                (QrContentType::Text, "Text", "T"),
+                (QrContentType::Wifi, "Wi-Fi", "⌁"),
+                (QrContentType::Email, "Email", "✉"),
+                (QrContentType::Sms, "SMS", "▤"),
+                (QrContentType::Phone, "Phone", "⌕"),
+                (QrContentType::Contact, "Contact", "♙"),
+            ] {
+                let active = self.content_type == kind;
+                let button = egui::Button::new(
+                    RichText::new(format!("{glyph}\n{label}"))
+                        .size(10.5)
+                        .strong()
+                        .color(if active { CYAN_SOFT } else { TEXT_SECONDARY }),
+                )
+                .fill(if active { ACTIVE_BG } else { INPUT })
+                .stroke(Stroke::new(1.0, if active { ACCENT } else { BORDER_SUBTLE }))
+                .min_size(Vec2::new(67.0, 54.0));
+                if ui.add(button).clicked() {
+                    self.content_type = kind;
+                }
+            }
+        });
+    }
+
+    fn render_appearance(&mut self, ui: &mut egui::Ui, dialog_open: bool) -> bool {
         let mut choose_logo = false;
         egui::Frame::none()
             .fill(CARD)
             .stroke(Stroke::new(1.0, BORDER_SUBTLE))
             .rounding(7.0)
-            .inner_margin(egui::Margin::same(13.0))
+            .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("LIVE PREVIEW").strong().size(10.5).color(CYAN));
-                ui.add_space(8.0);
-                ui.vertical_centered(|ui| {
-                    egui::Frame::none()
-                        .fill(self.background)
-                        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                        .rounding(8.0)
-                        .inner_margin(egui::Margin::same(8.0))
-                        .show(ui, |ui| {
-                            if let Some(texture) = &self.preview_texture {
-                                ui.add(egui::Image::new((texture.id(), Vec2::splat(242.0))));
-                            } else {
-                                let (rect, _) = ui.allocate_exact_size(Vec2::splat(242.0), egui::Sense::hover());
-                                ui.painter().rect_filled(rect, 5.0, self.background);
-                                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER,
-                                    "Your QR code\nwill appear here",
-                                    egui::FontId::proportional(13.0), MUTED);
-                            }
-                        });
-                });
-                if let Some(error) = &self.preview_error {
-                    ui.add_space(5.0);
-                    ui.colored_label(RED, error);
-                }
-                ui.add_space(12.0);
-                ui.label(RichText::new("STYLE").strong().size(10.5).color(CYAN));
-                ui.add_space(5.0);
+                ui.label(RichText::new("APPEARANCE").strong().size(10.5).color(CYAN));
+                ui.add_space(10.0);
+                ui.label(RichText::new("Module shape").size(11.5).color(TEXT_SECONDARY));
                 ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut self.dot_style, QrDotStyle::Square, "Square");
-                    ui.selectable_value(&mut self.dot_style, QrDotStyle::Rounded, "Rounded");
-                    ui.selectable_value(&mut self.dot_style, QrDotStyle::Dots, "Dots");
+                    for (style, label) in [
+                        (QrDotStyle::Square, "Square"),
+                        (QrDotStyle::Rounded, "Rounded"),
+                        (QrDotStyle::Dots, "Dots"),
+                    ] {
+                        ui.selectable_value(&mut self.dot_style, style, label);
+                    }
                 });
-                ui.add_space(7.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("QR colour").size(11.5).color(TEXT_SECONDARY));
+                ui.add_space(9.0);
+                ui.label(RichText::new("Colours").size(11.5).color(TEXT_SECONDARY));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("QR colour");
                     ui.color_edit_button_srgba(&mut self.foreground);
                     ui.add_space(12.0);
-                    ui.label(RichText::new("Background").size(11.5).color(TEXT_SECONDARY));
+                    ui.label("Background");
                     ui.color_edit_button_srgba(&mut self.background);
                 });
                 ui.add_space(5.0);
@@ -345,50 +369,146 @@ impl QrCodeEditor {
                         self.background = Color32::from_rgb(255, 246, 255);
                     }
                 });
-                ui.add_space(7.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Error correction").size(11.5).color(TEXT_SECONDARY));
-                    if self.logo_path.is_some() {
-                        ui.label(RichText::new("High · required for logo").size(10.5).color(CYAN));
-                    } else {
-                        egui::ComboBox::from_id_salt("qr-error-correction")
-                            .selected_text(match self.error_correction {
-                                QrErrorCorrection::Medium => "Medium",
-                                QrErrorCorrection::Quartile => "High",
-                                QrErrorCorrection::High => "Very high",
-                            })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.error_correction, QrErrorCorrection::Medium, "Medium");
-                                ui.selectable_value(&mut self.error_correction, QrErrorCorrection::Quartile, "High");
-                                ui.selectable_value(&mut self.error_correction, QrErrorCorrection::High, "Very high");
-                            });
-                    }
-                });
+                ui.add_space(9.0);
+                ui.label(RichText::new("Error correction").size(11.5).color(TEXT_SECONDARY));
+                if self.logo_path.is_some() {
+                    ui.label(RichText::new("High · required for logo").size(10.5).color(CYAN));
+                } else {
+                    egui::ComboBox::from_id_salt("qr-error-correction")
+                        .selected_text(match self.error_correction {
+                            QrErrorCorrection::Medium => "Medium",
+                            QrErrorCorrection::Quartile => "High",
+                            QrErrorCorrection::High => "Very high",
+                        })
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.error_correction, QrErrorCorrection::Medium, "Medium");
+                            ui.selectable_value(&mut self.error_correction, QrErrorCorrection::Quartile, "High");
+                            ui.selectable_value(&mut self.error_correction, QrErrorCorrection::High, "Very high");
+                        });
+                }
                 ui.add_space(10.0);
                 ui.label(RichText::new("CENTER LOGO").strong().size(10.5).color(CYAN));
                 ui.horizontal_wrapped(|ui| {
-                    let pick = ui.add_enabled(!dialog_open, egui::Button::new("Add logo"));
-                    if pick.clicked() {
+                    if ui.add_enabled(!dialog_open, egui::Button::new("Add logo")).clicked() {
                         choose_logo = true;
                     }
                     if self.logo_path.is_some() && ui.small_button("Remove").clicked() {
                         self.set_logo(None);
                     }
+                    if let Some(path) = &self.logo_path {
+                        ui.label(RichText::new(path.file_name().unwrap_or_default().to_string_lossy())
+                            .size(10.5).color(TEXT_SECONDARY));
+                    }
                 });
-                if let Some(path) = &self.logo_path {
-                    ui.label(RichText::new(path.file_name().unwrap_or_default().to_string_lossy()).size(10.5).color(TEXT_SECONDARY));
-                    ui.label(RichText::new("A small center logo is used. High error correction is enabled automatically.").size(10.5).color(MUTED));
-                } else {
-                    ui.label(RichText::new("Add a PNG, JPG, WebP or TIFF logo. The code stays local.").size(10.5).color(MUTED));
+                if self.logo_path.is_none() {
+                    ui.label(RichText::new("PNG, JPG, WebP or TIFF").size(10.5).color(MUTED));
                 }
-
                 let contrast = contrast_ratio(self.foreground, self.background);
                 if contrast < 4.5 || luminance(self.foreground) >= luminance(self.background) {
-                    ui.add_space(6.0);
+                    ui.add_space(7.0);
                     ui.colored_label(WARNING, "Low contrast or inverted colours may make the QR code difficult to scan.");
                 }
             });
         choose_logo
+    }
+
+    fn render_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        output_dir: &std::path::Path,
+        running: bool,
+        queue_mode: bool,
+    ) -> QrEditorActions {
+        let mut actions = QrEditorActions::default();
+        let options = self.options().ok();
+        let can_export = options.is_some() && !running;
+        egui::Frame::none()
+            .fill(CARD)
+            .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+            .rounding(7.0)
+            .inner_margin(egui::Margin::same(15.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("PREVIEW").strong().size(10.5).color(CYAN));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new("● LIVE").size(9.5).strong().color(GREEN));
+                    });
+                });
+                ui.add_space(12.0);
+                let preview_side = ui.available_width().min(270.0).max(150.0);
+                ui.vertical_centered(|ui| {
+                    egui::Frame::none()
+                        .fill(self.background)
+                        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                        .rounding(8.0)
+                        .inner_margin(egui::Margin::same(8.0))
+                        .show(ui, |ui| {
+                            if let Some(texture) = &self.preview_texture {
+                                ui.add_sized(
+                                    [preview_side, preview_side],
+                                    egui::Image::new((texture.id(), Vec2::splat(preview_side))),
+                                );
+                            } else {
+                                let (rect, _) = ui.allocate_exact_size(
+                                    Vec2::splat(preview_side),
+                                    egui::Sense::hover(),
+                                );
+                                ui.painter().rect_filled(rect, 5.0, self.background);
+                                ui.painter().text(
+                                    rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    "Your QR code\nwill appear here",
+                                    egui::FontId::proportional(13.0),
+                                    MUTED,
+                                );
+                            }
+                        });
+                });
+                if let Some(error) = &self.preview_error {
+                    ui.add_space(6.0);
+                    ui.colored_label(RED, error);
+                }
+                ui.add_space(11.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("QR code preview").size(11.5).strong());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new("1024 × 1024 px").size(10.0).color(MUTED));
+                    });
+                });
+                ui.add_space(4.0);
+                ui.label(RichText::new("Keep the quiet zone clear for reliable scanning.").size(10.5).color(MUTED));
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(9.0);
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("OUTPUT FOLDER").size(9.5).strong().color(CYAN));
+                        ui.add(egui::Label::new(
+                            RichText::new(output_dir.display().to_string()).size(10.5).color(TEXT_SECONDARY),
+                        ).truncate());
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add_enabled(!running, egui::Button::new("Browse…")).clicked() {
+                            actions.choose_output_folder = true;
+                        }
+                    });
+                });
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(options.is_some(), egui::Button::new("Copy content").min_size(Vec2::new(105.0, 38.0))).clicked() {
+                        if let Some(options) = &options {
+                            ui.ctx().copy_text(options.payload.clone());
+                        }
+                    }
+                    let label = if queue_mode { "Add to queue" } else { "Save PNG" };
+                    if ui.add_enabled(can_export, egui::Button::new(RichText::new(label).strong()).fill(ACCENT).min_size(Vec2::new(120.0, 38.0))).clicked() {
+                        actions.export = true;
+                    }
+                });
+            });
+        actions
     }
 
     fn refresh_preview(&mut self, ctx: &egui::Context) {
