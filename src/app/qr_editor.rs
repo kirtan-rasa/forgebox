@@ -512,12 +512,7 @@ impl QrCodeEditor {
             .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("LIVE PREVIEW").strong().size(10.5).color(CYAN));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new("PNG").size(9.5).strong().color(MUTED));
-                    });
-                });
+                ui.label(RichText::new("LIVE PREVIEW").strong().size(10.5).color(CYAN));
                 ui.add_space(12.0);
 
                 let preview_side = (ui.available_width() - 14.0).max(1.0).min(250.0);
@@ -798,11 +793,21 @@ fn paint_qr_type_icon(
 
     match kind {
         QrContentType::Website => {
+            // A globe reads more cleanly with a curved meridian instead of
+            // two straight vertical strokes.
             painter.circle_stroke(center, 9.0, stroke);
             painter.line_segment([point(-8.0, 0.0), point(8.0, 0.0)], stroke);
-            painter.line_segment([point(0.0, -8.0), point(0.0, 8.0)], stroke);
-            painter.line_segment([point(-4.5, -7.5), point(-4.5, 7.5)], Stroke::new(1.0, color));
-            painter.line_segment([point(4.5, -7.5), point(4.5, 7.5)], Stroke::new(1.0, color));
+            painter.add(egui::Shape::line(
+                sample_ellipse_arc(
+                    center,
+                    4.2,
+                    8.1,
+                    0.0,
+                    std::f32::consts::TAU,
+                    36,
+                ),
+                Stroke::new(1.0, color),
+            ));
         }
         QrContentType::Text => {
             painter.line_segment([point(-9.0, -6.0), point(9.0, -6.0)], stroke);
@@ -810,11 +815,31 @@ fn paint_qr_type_icon(
             painter.line_segment([point(-9.0, 6.0), point(2.0, 6.0)], stroke);
         }
         QrContentType::Wifi => {
-            painter.line_segment([point(-10.0, -3.0), point(0.0, -9.0)], stroke);
-            painter.line_segment([point(0.0, -9.0), point(10.0, -3.0)], stroke);
-            painter.line_segment([point(-6.5, 1.0), point(0.0, -4.0)], stroke);
-            painter.line_segment([point(0.0, -4.0), point(6.5, 1.0)], stroke);
-            painter.circle_filled(point(0.0, 7.0), 1.8, color);
+            // Two sampled semicircles give the Wi-Fi mark smooth, even arcs.
+            let arc_center = point(0.0, 7.2);
+            painter.add(egui::Shape::line(
+                sample_ellipse_arc(
+                    arc_center,
+                    11.5,
+                    11.5,
+                    std::f32::consts::PI * 1.25,
+                    std::f32::consts::PI * 1.75,
+                    24,
+                ),
+                stroke,
+            ));
+            painter.add(egui::Shape::line(
+                sample_ellipse_arc(
+                    arc_center,
+                    6.2,
+                    6.2,
+                    std::f32::consts::PI * 1.25,
+                    std::f32::consts::PI * 1.75,
+                    20,
+                ),
+                stroke,
+            ));
+            painter.circle_filled(point(0.0, 8.8), 1.7, color);
         }
         QrContentType::Email => {
             let envelope = egui::Rect::from_center_size(center, Vec2::new(23.0, 16.0));
@@ -823,12 +848,74 @@ fn paint_qr_type_icon(
             painter.line_segment([envelope.right_top(), center], stroke);
         }
         QrContentType::Sms => {
-            let bubble = egui::Rect::from_center_size(point(0.0, -1.0), Vec2::new(22.0, 16.0));
-            painter.rect_stroke(bubble, 4.0, stroke);
-            painter.line_segment([point(-5.0, 7.0), point(-8.0, 11.0)], stroke);
-            painter.line_segment([point(-8.0, 11.0), point(0.0, 7.0)], stroke);
-            painter.line_segment([point(-6.0, -2.0), point(6.0, -2.0)], Stroke::new(1.2, color));
-            painter.line_segment([point(-6.0, 2.0), point(2.0, 2.0)], Stroke::new(1.2, color));
+            // Trace the speech bubble as one continuous outline so the tail
+            // joins the rounded body without overlapping line segments.
+            let mut outline = vec![point(-6.0, -8.0), point(6.0, -8.0)];
+            outline.extend(
+                sample_ellipse_arc(
+                    point(6.0, -5.0),
+                    3.0,
+                    3.0,
+                    -std::f32::consts::FRAC_PI_2,
+                    0.0,
+                    6,
+                )
+                .into_iter()
+                .skip(1),
+            );
+            outline.push(point(9.0, 3.0));
+            outline.extend(
+                sample_ellipse_arc(
+                    point(6.0, 3.0),
+                    3.0,
+                    3.0,
+                    0.0,
+                    std::f32::consts::FRAC_PI_2,
+                    6,
+                )
+                .into_iter()
+                .skip(1),
+            );
+            outline.extend([
+                point(-2.0, 6.0),
+                point(-7.0, 10.0),
+                point(-5.0, 6.0),
+                point(-6.0, 6.0),
+            ]);
+            outline.extend(
+                sample_ellipse_arc(
+                    point(-6.0, 3.0),
+                    3.0,
+                    3.0,
+                    std::f32::consts::FRAC_PI_2,
+                    std::f32::consts::PI,
+                    6,
+                )
+                .into_iter()
+                .skip(1),
+            );
+            outline.push(point(-9.0, -5.0));
+            outline.extend(
+                sample_ellipse_arc(
+                    point(-6.0, -5.0),
+                    3.0,
+                    3.0,
+                    std::f32::consts::PI,
+                    std::f32::consts::PI * 1.5,
+                    6,
+                )
+                .into_iter()
+                .skip(1),
+            );
+            painter.add(egui::Shape::line(outline, stroke));
+            painter.line_segment(
+                [point(-4.0, -1.5), point(4.0, -1.5)],
+                Stroke::new(1.1, color),
+            );
+            painter.line_segment(
+                [point(-4.0, 2.0), point(1.5, 2.0)],
+                Stroke::new(1.1, color),
+            );
         }
         QrContentType::Phone => {
             let phone = egui::Rect::from_center_size(center, Vec2::new(15.0, 25.0));
@@ -846,6 +933,26 @@ fn paint_qr_type_icon(
             painter.line_segment([point(-9.0, 9.0), point(9.0, 9.0)], stroke);
         }
     }
+}
+
+fn sample_ellipse_arc(
+    center: egui::Pos2,
+    radius_x: f32,
+    radius_y: f32,
+    start_angle: f32,
+    end_angle: f32,
+    segments: usize,
+) -> Vec<egui::Pos2> {
+    (0..=segments)
+        .map(|step| {
+            let fraction = step as f32 / segments.max(1) as f32;
+            let angle = start_angle + (end_angle - start_angle) * fraction;
+            egui::pos2(
+                center.x + radius_x * angle.cos(),
+                center.y + radius_y * angle.sin(),
+            )
+        })
+        .collect()
 }
 
 fn escape_wifi(value: &str) -> String {
