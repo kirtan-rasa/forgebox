@@ -890,6 +890,8 @@ impl ForgeApp {
             });
             });
         });
+    }
+
     fn render_studio_workspace(
         &mut self,
         ui: &mut egui::Ui,
@@ -1026,7 +1028,6 @@ impl ForgeApp {
                 });
             });
     }
-}
 }
 
 fn render_studio_stepper(ui: &mut egui::Ui, labels: [&str; 3]) {
