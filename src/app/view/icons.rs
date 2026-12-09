@@ -128,23 +128,39 @@ pub(super) fn paint_davinci_resolve_icon(
     );
 }
 
-pub(super) fn paint_telegram_icon(
+pub(super) fn paint_video_sticker_icon(
     painter: &egui::Painter,
     center: egui::Pos2,
     size: f32,
+    color: egui::Color32,
 ) {
-    use egui::{Color32, Shape, Stroke, Vec2};
+    use egui::{Shape, Stroke, Vec2};
 
-    painter.circle_filled(center, size * 0.5, Color32::from_rgb(42, 171, 238));
-    let points = vec![
-        center + Vec2::new(size * 0.36, -size * 0.29),
-        center + Vec2::new(-size * 0.34, -size * 0.06),
-        center + Vec2::new(-size * 0.10, size * 0.06),
-        center + Vec2::new(-size * 0.02, size * 0.34),
-        center + Vec2::new(size * 0.11, size * 0.16),
-        center + Vec2::new(size * 0.24, size * 0.25),
-    ];
-    painter.add(Shape::convex_polygon(points, Color32::WHITE, Stroke::NONE));
+    let scale = size / 16.0;
+    let point = |x: f32, y: f32| center + Vec2::new(x * scale, y * scale);
+    let stroke = Stroke::new(1.35 * scale, color);
+
+    // A folded sticker/page silhouette keeps the icon distinct from generic video tools.
+    let tile = egui::Rect::from_center_size(
+        center,
+        Vec2::new(size * 0.72, size * 0.86),
+    );
+    painter.rect_stroke(tile, 2.2 * scale, stroke);
+
+    // Folded corner.
+    painter.line_segment([point(1.8, -6.8), point(1.8, -3.0)], stroke);
+    painter.line_segment([point(1.8, -3.0), point(5.4, -3.0)], stroke);
+
+    // Play mark.
+    painter.add(Shape::convex_polygon(
+        vec![
+            point(-1.8, -2.8),
+            point(2.9, 0.0),
+            point(-1.8, 2.8),
+        ],
+        color,
+        Stroke::NONE,
+    ));
 }
 
 pub(super) fn glyph_text(icons_loaded: bool, glyph: &str) -> &str {
