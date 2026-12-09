@@ -1,5 +1,8 @@
 ## Unreleased
 
+### Improved
+- Use the ForgeBox app mark in the sidebar, replace mismatched tool glyphs, identify the DaVinci Resolve export with its brand mark, and combine GIF export with Video Converter.
+
 ## 0.6.1 - 2026-12-08
 
 ### Fixed

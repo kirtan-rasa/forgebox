@@ -86,6 +86,7 @@ enum DialogResult {
 struct ForgeApp {
     selected_tool: ToolId,
     icons_loaded: bool,
+    logo_texture: Option<egui::TextureHandle>,
     active_category: Option<Category>,
     search: String,
     files: Vec<PathBuf>,
@@ -155,6 +156,14 @@ impl ForgeApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
         let icons_loaded = view::load_nerd_font(&cc.egui_ctx);
+        let logo_texture = image::load_from_memory(include_bytes!("../assets/forgebox-512.png"))
+            .ok()
+            .map(|decoded| {
+                let rgba = decoded.to_rgba8();
+                let size = [rgba.width() as usize, rgba.height() as usize];
+                let color_image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+                cc.egui_ctx.load_texture("forgebox-logo", color_image, egui::TextureOptions::LINEAR)
+            });
         let (queue_tx, queue_rx) = mpsc::channel();
         let (dialog_tx, dialog_rx) = mpsc::channel();
         let (thumbnail_tx, thumbnail_rx) = mpsc::channel();
@@ -179,6 +188,7 @@ impl ForgeApp {
         Self {
             selected_tool: ToolId::ImageConvert,
             icons_loaded,
+            logo_texture,
             active_category: None,
             search: String::new(),
             files: Vec::new(),
@@ -264,7 +274,13 @@ impl ForgeApp {
             ToolId::PdfToImages => { self.target_format = "png".into(); self.dpi = "150".into(); },
             ToolId::AudioConvert => { self.target_format = "mp3".into(); self.audio_bitrate = "192".into(); },
             ToolId::ExtractAudio => self.target_format = "mp3".into(),
-            ToolId::VideoConvert => { self.target_format = "mp4".into(); self.quality = "23".into(); self.video_preset = "fast".into(); },
+            ToolId::VideoConvert => {
+                self.target_format = "mp4".into();
+                self.quality = "23".into();
+                self.video_preset = "fast".into();
+                self.width = "480".into();
+                self.fps = "12".into();
+            },
             ToolId::DavinciResolve => self.resolve_profile = "auto".into(),
             ToolId::DataConvert => self.target_format = "json".into(),
             ToolId::VideoToGif => { self.width = "480".into(); self.fps = "12".into(); },
@@ -607,6 +623,10 @@ impl ForgeApp {
             ToolId::ExtractAudio => JobOptions::ExtractAudio {
                 format: AudioFormat::parse(&self.target_format)?,
             },
+            ToolId::VideoConvert if self.target_format.eq_ignore_ascii_case("gif") => JobOptions::VideoToGif {
+                width: bounded_u32(&self.width, "GIF width", 64, 1280)? as u16,
+                fps: bounded_u32(&self.fps, "GIF frame rate", 1, 30)? as u8,
+            },
             ToolId::VideoConvert => JobOptions::VideoConvert {
                 format: VideoFormat::parse(&self.target_format)?,
                 preset: VideoPreset::parse(&self.video_preset)?,
@@ -629,8 +649,17 @@ impl ForgeApp {
             | ToolId::PdfToDoc => JobOptions::None,
         };
 
+        // Keep the existing GIF execution path, but expose it as an output
+        // format of the unified Video Converter in the UI.
+        let job_tool = if self.selected_tool == ToolId::VideoConvert
+            && self.target_format.eq_ignore_ascii_case("gif")
+        {
+            ToolId::VideoToGif
+        } else {
+            self.selected_tool
+        };
         Job::new(
-            self.selected_tool,
+            job_tool,
             self.files.clone(),
             self.output_dir.clone(),
             options,

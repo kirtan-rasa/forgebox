@@ -1,6 +1,6 @@
 use super::ForgeApp;
 use super::super::theme::*;
-use super::icons::{glyph_text, icon_font};
+use super::icons::{glyph_text, icon_font, paint_davinci_resolve_icon};
 use super::widgets::nav_button;
 use crate::catalog::{Category, TOOLS};
 use eframe::egui::{self, RichText, Stroke, Vec2};
@@ -15,12 +15,18 @@ impl ForgeApp {
                 .inner_margin(egui::Margin { left: 10.0, right: 10.0, top: 12.0, bottom: 10.0 }))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add_sized([25.0, 30.0], egui::Label::new(
-                        RichText::new(glyph_text(self.icons_loaded, "󰉋")).font(icon_font(19.0)).color(CYAN)
-                    ).selectable(false));
+                    ui.add_space(1.0);
+                    if let Some(texture) = &self.logo_texture {
+                        ui.add(egui::Image::new((texture.id(), Vec2::splat(28.0))));
+                    } else {
+                        ui.add_sized([25.0, 30.0], egui::Label::new(
+                            RichText::new(glyph_text(self.icons_loaded, "󰉋")).font(icon_font(19.0)).color(CYAN)
+                        ).selectable(false));
+                    }
+                    ui.add_space(6.0);
                     ui.label(RichText::new("ForgeBox").font(egui::FontId::proportional(17.0)).strong().color(CYAN));
                 });
-                ui.add_space(12.0);
+                ui.add_space(10.0);
                 ui.separator();
                 ui.add_space(8.0);
 
@@ -85,9 +91,17 @@ impl ForgeApp {
                         } else if response.hovered() {
                             ui.painter().rect_filled(rect, 3.0, HOVER_BG);
                         }
-                        ui.painter().text(rect.left_center() + Vec2::new(13.0, 0.0), egui::Align2::LEFT_CENTER,
-                            glyph_text(self.icons_loaded, tool.glyph), icon_font(14.0),
-                            if selected { CYAN } else { MUTED });
+                        if tool.id == crate::catalog::ToolId::DavinciResolve {
+                            paint_davinci_resolve_icon(
+                                ui.painter(),
+                                rect.left_center() + Vec2::new(20.0, 0.0),
+                                16.0,
+                            );
+                        } else {
+                            ui.painter().text(rect.left_center() + Vec2::new(13.0, 0.0), egui::Align2::LEFT_CENTER,
+                                glyph_text(self.icons_loaded, tool.glyph), icon_font(14.0),
+                                if selected { CYAN } else { MUTED });
+                        }
                         ui.painter().text(rect.left_center() + Vec2::new(37.0, 0.0), egui::Align2::LEFT_CENTER,
                             tool.name, egui::FontId::proportional(12.5),
                             if selected { TEXT } else { TEXT_SECONDARY });

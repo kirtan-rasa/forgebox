@@ -82,6 +82,52 @@ pub(in crate::app) fn load_nerd_font(ctx: &egui::Context) -> bool {
 
     install_nerd_font(ctx, candidates.iter().find_map(|path| std::fs::read(path).ok()))
 }
+pub(super) fn paint_davinci_resolve_icon(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    size: f32,
+) {
+    use egui::{Color32, Shape, Stroke, Vec2};
+
+    // The three-colour droplet mark identifies DaVinci Resolve; it is not a ForgeBox logo.
+    let tile = egui::Rect::from_center_size(center, Vec2::splat(size));
+    painter.rect_filled(tile, 3.0, Color32::from_rgb(25, 43, 62));
+
+    let mut draw_petal = |origin: egui::Pos2, direction: Vec2, color: Color32| {
+        let direction = direction.normalized();
+        let side = Vec2::new(-direction.y, direction.x);
+        let radius = size * 0.18;
+        let tip = origin + direction * radius * 1.15;
+        let shoulder = origin - direction * radius * 0.15;
+        let base = origin - direction * radius * 0.75;
+        let points = vec![
+            tip,
+            shoulder + side * radius * 0.72,
+            base + side * radius * 0.42,
+            base - side * radius * 0.42,
+            shoulder - side * radius * 0.72,
+        ];
+        painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
+        painter.circle_filled(base, radius * 0.58, color);
+    };
+
+    draw_petal(
+        center + Vec2::new(0.0, -size * 0.20),
+        Vec2::new(0.0, 1.0),
+        Color32::from_rgb(51, 194, 230),
+    );
+    draw_petal(
+        center + Vec2::new(-size * 0.20, size * 0.12),
+        Vec2::new(0.86, -0.50),
+        Color32::from_rgb(224, 211, 64),
+    );
+    draw_petal(
+        center + Vec2::new(size * 0.20, size * 0.12),
+        Vec2::new(-0.86, -0.50),
+        Color32::from_rgb(239, 93, 82),
+    );
+}
+
 pub(super) fn glyph_text(icons_loaded: bool, glyph: &str) -> &str {
     if icons_loaded { return glyph; }
     match glyph {
@@ -97,6 +143,8 @@ pub(super) fn glyph_text(icons_loaded: bool, glyph: &str) -> &str {
         "󰇘" => "⇩",
         "󰩨" => "↗",
         "󰍛" | "󰍹" => "⇩",
+        "󱐘" => "◩",
+        "󰐲" => "▦",
         "󰔐" => "◐",
         "󰟖" => "◌",
         "󰋼" => "ⓘ",
