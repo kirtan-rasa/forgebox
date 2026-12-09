@@ -520,7 +520,7 @@ impl QrCodeEditor {
                 });
                 ui.add_space(12.0);
 
-                let preview_side = ui.available_width().clamp(72.0, 250.0);
+                let preview_side = (ui.available_width() - 14.0).max(1.0).min(250.0);
                 ui.vertical_centered(|ui| {
                     egui::Frame::none()
                         .fill(self.background)
