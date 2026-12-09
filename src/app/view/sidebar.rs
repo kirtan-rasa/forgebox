@@ -18,20 +18,34 @@ impl ForgeApp {
 88__   dP   Yb 88__dP dP   `" 88__   88__dP dP   Yb  YbdP
 88""   Yb   dP 88"Yb  Yb  "88 88""   88""Yb Yb   dP  dPYb
 88      YbodP  88  Yb  YboodP 888888 88oodP  YbodP  dP  Yb"#;
+                let ascii_font = egui::FontId::monospace(5.2);
+                let ascii_width = ui.fonts(|fonts| {
+                    fonts.layout_no_wrap(FORGEBOX_ASCII.to_owned(), ascii_font.clone(), CYAN).size().x
+                });
                 ui.vertical_centered(|ui| {
-                    ui.add(egui::Label::new(
-                        RichText::new(FORGEBOX_ASCII)
-                            .font(egui::FontId::monospace(5.2))
-                            .color(CYAN)
-                    ).wrap());
+                    if ascii_width <= ui.available_width() {
+                        ui.add(egui::Label::new(
+                            RichText::new(FORGEBOX_ASCII).font(ascii_font).color(CYAN)
+                        ).wrap());
+                    } else {
+                        ui.label(
+                            RichText::new("ForgeBox")
+                                .font(egui::FontId::monospace(17.0))
+                                .strong()
+                                .color(CYAN)
+                        );
+                    }
                 });
                 ui.add_space(10.0);
-                // Keep the divider aligned with the normal content on the left,
-                // but extend it to the sidebar's visible right edge.
+                // The panel has a 10 px right inner margin. Extend the divider
+                // through that margin so it reaches the visible panel edge.
                 let divider_y = ui.cursor().top() + 0.5;
                 let divider_left = ui.max_rect().left();
-                let divider_right = ui.clip_rect().right() - 1.0;
-                ui.painter().line_segment(
+                let divider_right = ui.max_rect().right() + 10.0;
+                let divider_painter = ui.painter().with_clip_rect(
+                    ui.clip_rect().expand2(Vec2::new(0.0, 10.0))
+                );
+                divider_painter.line_segment(
                     [
                         egui::pos2(divider_left, divider_y),
                         egui::pos2(divider_right, divider_y),
