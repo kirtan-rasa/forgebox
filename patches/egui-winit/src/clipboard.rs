@@ -29,29 +29,67 @@ impl Clipboard {
 
     pub fn get(&mut self) -> Option<String> {
         #[cfg(all(feature = "arboard", not(target_os = "android")))]
-        if let Some(clipboard) = &mut self.arboard {
-            return match clipboard.get_text() {
-                Ok(text) => Some(text),
-                Err(err) => {
-                    log::error!("arboard paste error: {err}");
-                    None
+        {
+            // The desktop clipboard may be unavailable briefly at startup or
+            // become stale after the clipboard owner changes. Reconnect rather
+            // than silently swallowing the user's paste shortcut.
+            if self.arboard.is_none() {
+                self.arboard = init_arboard();
+            }
+
+            let result = self
+                .arboard
+                .as_mut()
+                .map(|clipboard| clipboard.get_text());
+
+            if let Some(result) = result {
+                match result {
+                    Ok(text) => return Some(text),
+                    Err(error) => {
+                        log::warn!("arboard paste error: {error}; reconnecting");
+                        self.arboard = init_arboard();
+                        if let Some(clipboard) = self.arboard.as_mut() {
+                            match clipboard.get_text() {
+                                Ok(text) => return Some(text),
+                                Err(retry_error) => {
+                                    log::error!("arboard paste retry failed: {retry_error}");
+                                }
+                            }
+                        }
+                    }
                 }
-            };
+            }
         }
 
         Some(self.clipboard.clone())
     }
 
     pub fn set(&mut self, text: String) {
-        #[cfg(all(feature = "arboard", not(target_os = "android")))]
-        if let Some(clipboard) = &mut self.arboard {
-            if let Err(err) = clipboard.set_text(text) {
-                log::error!("arboard copy/cut error: {err}");
-            }
-            return;
-        }
+        // Keep the in-app copy available even if the system clipboard briefly
+        // disconnects or cannot be reached.
+        self.clipboard = text.clone();
 
-        self.clipboard = text;
+        #[cfg(all(feature = "arboard", not(target_os = "android")))]
+        {
+            if self.arboard.is_none() {
+                self.arboard = init_arboard();
+            }
+
+            let result = self
+                .arboard
+                .as_mut()
+                .map(|clipboard| clipboard.set_text(text.clone()));
+
+            if let Some(Err(error)) = result {
+                log::warn!("arboard copy/cut error: {error}; reconnecting");
+                self.arboard = init_arboard();
+                if let Some(clipboard) = self.arboard.as_mut() {
+                    if let Err(retry_error) = clipboard.set_text(text) {
+                        log::error!("arboard copy/cut retry failed: {retry_error}");
+                    }
+                }
+            }
+        }
     }
 }
 
