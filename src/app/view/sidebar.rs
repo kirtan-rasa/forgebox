@@ -7,8 +7,7 @@ use eframe::egui::{self, RichText, Stroke, Vec2};
 
 impl ForgeApp {
     pub(super) fn render_sidebar(&mut self, ctx: &egui::Context, sidebar_width: f32, compact_ui: bool) {
-        let mut divider: Option<(egui::Pos2, Stroke)> = None;
-        let sidebar = egui::SidePanel::left("forge-sidebar")
+        egui::SidePanel::left("forge-sidebar")
             .exact_width(sidebar_width)
             .resizable(false)
             .frame(egui::Frame::none().fill(PANEL)
@@ -24,15 +23,18 @@ impl ForgeApp {
                     );
                 });
                 ui.add_space(10.0);
-                // This inner UI is clipped to the content area. Remember the
-                // divider position and paint it later against the full panel rect.
-                divider = Some((
-                    egui::pos2(
-                        ui.available_rect_before_wrap().left(),
-                        ui.cursor().top() + 0.5,
-                    ),
+                // Keep the divider aligned with the normal content on the left,
+                // but extend it to the sidebar's visible right edge.
+                let divider_y = ui.cursor().top() + 0.5;
+                let divider_left = ui.max_rect().left();
+                let divider_right = ui.clip_rect().right() - 1.0;
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(divider_left, divider_y),
+                        egui::pos2(divider_right, divider_y),
+                    ],
                     ui.visuals().widgets.noninteractive.bg_stroke,
-                ));
+                );
                 ui.add_space(1.0);
                 ui.add_space(8.0);
 
@@ -125,19 +127,5 @@ impl ForgeApp {
                 });
             });
 
-        if let Some((start, stroke)) = divider {
-            // The content UI is clipped to the inner frame rect. Paint the rule
-            // on its own foreground layer, using the actual outer SidePanel rect
-            // for the endpoint so the right margin is included at every width.
-            let panel_rect = sidebar.response.rect;
-            let painter = ctx.layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::new("forge-sidebar-header-divider"),
-            ));
-            painter.line_segment(
-                [start, egui::pos2(panel_rect.right(), start.y)],
-                stroke,
-            );
-        }
     }
 }
