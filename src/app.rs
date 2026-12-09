@@ -347,6 +347,12 @@ impl ForgeApp {
 
     fn add_files(&mut self, paths: Vec<PathBuf>) {
         if self.selected_tool == ToolId::GenerateQr { return; }
+        if self.selected_tool == ToolId::VideoSticker {
+            // The sticker studio edits one source clip at a time. Changing the
+            // source must replace the previous path rather than append to it.
+            self.files.clear();
+            self.video_sticker.set_input(None);
+        }
         self.selection_notice = None;
 
         let mut pending: VecDeque<PathBuf> = paths.into();
@@ -426,7 +432,12 @@ impl ForgeApp {
 
     fn choose_files(&mut self) {
         if self.dialog_open { return; }
-        let mut dialog = rfd::FileDialog::new().set_title("Select files to process");
+        let title = if self.selected_tool == ToolId::VideoSticker {
+            "Choose a video"
+        } else {
+            "Select files to process"
+        };
+        let mut dialog = rfd::FileDialog::new().set_title(title);
         match self.selected_tool {
             ToolId::PdfMerge | ToolId::PdfSplit | ToolId::PdfCompress | ToolId::PdfRotate | ToolId::PdfReorder | ToolId::PdfToImages | ToolId::PdfWatermark | ToolId::PdfToDoc => { dialog = dialog.add_filter("PDF", &["pdf"]); }
             ToolId::DocToPdf => { dialog = dialog.add_filter("Documents", &["doc", "docx", "odt", "rtf"]); }
