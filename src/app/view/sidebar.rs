@@ -14,16 +14,16 @@ impl ForgeApp {
                 .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                 .inner_margin(egui::Margin { left: 10.0, right: 10.0, top: 12.0, bottom: 10.0 }))
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(texture) = &self.logo_texture {
-                        ui.add(egui::Image::new((texture.id(), Vec2::splat(35.0))));
-                    } else {
-                        ui.add_sized([35.0, 35.0], egui::Label::new(
-                            RichText::new(glyph_text(self.icons_loaded, "󰉋")).font(icon_font(23.0)).color(CYAN)
-                        ).selectable(false));
-                    }
-                    ui.add_space(4.0);
-                    ui.label(RichText::new("ForgeBox").font(egui::FontId::proportional(17.0)).strong().color(CYAN));
+                const FORGEBOX_ASCII: &str = r#"888888  dP"Yb  88""Yb  dP""b8 888888 88""Yb  dP"Yb  Yb  dP
+88__   dP   Yb 88__dP dP   `" 88__   88__dP dP   Yb  YbdP
+88""   Yb   dP 88"Yb  Yb  "88 88""   88""Yb Yb   dP  dPYb
+88      YbodP  88  Yb  YboodP 888888 88oodP  YbodP  dP  Yb"#;
+                ui.vertical_centered(|ui| {
+                    ui.add(egui::Label::new(
+                        RichText::new(FORGEBOX_ASCII)
+                            .font(egui::FontId::monospace(5.2))
+                            .color(CYAN)
+                    ).wrap(false));
                 });
                 ui.add_space(10.0);
                 // Keep the divider aligned with the normal content on the left,
