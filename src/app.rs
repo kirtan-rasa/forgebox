@@ -88,7 +88,6 @@ enum DialogResult {
 struct ForgeApp {
     selected_tool: ToolId,
     icons_loaded: bool,
-    logo_texture: Option<egui::TextureHandle>,
     active_category: Option<Category>,
     search: String,
     files: Vec<PathBuf>,
@@ -158,14 +157,6 @@ impl ForgeApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
         let icons_loaded = view::load_nerd_font(&cc.egui_ctx);
-        let logo_texture = image::load_from_memory(include_bytes!("../assets/forgebox-512.png"))
-            .ok()
-            .map(|decoded| {
-                let rgba = decoded.to_rgba8();
-                let size = [rgba.width() as usize, rgba.height() as usize];
-                let color_image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-                cc.egui_ctx.load_texture("forgebox-logo", color_image, egui::TextureOptions::LINEAR)
-            });
         let (queue_tx, queue_rx) = mpsc::channel();
         let (dialog_tx, dialog_rx) = mpsc::channel();
         let (thumbnail_tx, thumbnail_rx) = mpsc::channel();
@@ -190,7 +181,6 @@ impl ForgeApp {
         Self {
             selected_tool: ToolId::ImageConvert,
             icons_loaded,
-            logo_texture,
             active_category: None,
             search: String::new(),
             files: Vec::new(),
