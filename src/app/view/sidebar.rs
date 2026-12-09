@@ -23,7 +23,7 @@ impl ForgeApp {
                         RichText::new(FORGEBOX_ASCII)
                             .font(egui::FontId::monospace(5.2))
                             .color(CYAN)
-                    ).wrap(false));
+                    ).wrap());
                 });
                 ui.add_space(10.0);
                 // Keep the divider aligned with the normal content on the left,
