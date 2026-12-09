@@ -2,7 +2,7 @@
 
 ### Improved
 - Use the ForgeBox app mark in the sidebar, replace mismatched tool glyphs, identify the DaVinci Resolve export with its brand mark, and combine GIF export with Video Converter.
-- Replace the QR form and video-sticker editor with unified workspaces: QR content and appearance beside a live preview; video source and trim beside frame/export controls. Remove tool title banners and the duplicate bottom export bar. Use the Telegram mark for Video to Sticker.
+- Give QR Code Generator a single responsive workspace with no wizard steps, vector-drawn content icons, grouped appearance controls, and a live preview. Hide the large title banner above the existing Video to Sticker editor without changing its layout or behaviour.
 
 ## 0.6.1 - 2026-12-08
 
