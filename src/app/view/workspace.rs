@@ -882,6 +882,36 @@ impl ForgeApp {
         });
     }
 
+    fn render_studio_workspace(
+        &mut self,
+        ui: &mut egui::Ui,
+        dragging_external_files: bool,
+    ) {
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical()
+            .id_salt(("forgebox-qr-studio-scroll", ToolId::GenerateQr))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if dragging_external_files && !self.running {
+                    ui.label(RichText::new("Drop files to add them").strong().color(CYAN));
+                    ui.add_space(7.0);
+                }
+                let actions = self.qr_editor.render(
+                    ui,
+                    self.dialog_open,
+                    self.running,
+                    self.queue_mode,
+                    &self.output_dir,
+                );
+                if actions.choose_logo { self.choose_qr_logo(); }
+                if actions.choose_output_folder { self.choose_output_folder(); }
+                if actions.export { self.start_job(); }
+            });
+        self.render_studio_status(ui);
+        self.render_queue(ui);
+    }
+
     fn render_studio_status(&mut self, ui: &mut egui::Ui) {
         if self.running {
             ui.add_space(12.0);
