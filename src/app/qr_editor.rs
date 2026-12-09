@@ -136,7 +136,9 @@ impl QrCodeEditor {
         let mut actions = QrEditorActions::default();
         let available_width = ui.available_width();
 
-        if available_width >= 760.0 {
+        if available_width >= 1_040.0 {
+            // Wide workspace: content and appearance share the left column,
+            // while the QR preview and export controls stay visible at right.
             ui.columns(2, |columns| {
                 self.render_content(&mut columns[0]);
                 columns[0].add_space(12.0);
@@ -145,7 +147,19 @@ impl QrCodeEditor {
                     &mut columns[1], output_dir, dialog_open, running, queue_mode,
                 ));
             });
+        } else if available_width >= 760.0 {
+            // Medium workspace: let the form use the full width, then place
+            // appearance and preview side by side beneath it.
+            self.render_content(ui);
+            ui.add_space(12.0);
+            ui.columns(2, |columns| {
+                actions.choose_logo = self.render_appearance(&mut columns[0], dialog_open);
+                actions.merge(self.render_preview(
+                    &mut columns[1], output_dir, dialog_open, running, queue_mode,
+                ));
+            });
         } else {
+            // Narrow window: one column, with every control allowed to wrap.
             self.render_content(ui);
             ui.add_space(12.0);
             actions.choose_logo = self.render_appearance(ui, dialog_open);
@@ -163,12 +177,9 @@ impl QrCodeEditor {
             .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("CONTENT TYPE").strong().size(10.5).color(CYAN));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new("Choose what opens after scanning").size(10.0).color(MUTED));
-                    });
-                });
+                ui.label(RichText::new("CONTENT TYPE").strong().size(10.5).color(CYAN));
+                ui.add_space(4.0);
+                ui.label(RichText::new("Choose what opens after scanning").size(10.5).color(MUTED));
                 ui.add_space(10.0);
                 self.render_type_picker(ui);
                 ui.add_space(10.0);
@@ -292,27 +303,47 @@ impl QrCodeEditor {
     }
 
     fn render_type_picker(&mut self, ui: &mut egui::Ui) {
+        let tile_width = ui.available_width().clamp(66.0, 78.0);
         ui.horizontal_wrapped(|ui| {
-            for (kind, label, glyph) in [
-                (QrContentType::Website, "Website", "↗"),
-                (QrContentType::Text, "Text", "T"),
-                (QrContentType::Wifi, "Wi-Fi", "⌁"),
-                (QrContentType::Email, "Email", "✉"),
-                (QrContentType::Sms, "SMS", "▤"),
-                (QrContentType::Phone, "Phone", "⌕"),
-                (QrContentType::Contact, "Contact", "♙"),
+            for (kind, label) in [
+                (QrContentType::Website, "Website"),
+                (QrContentType::Text, "Text"),
+                (QrContentType::Wifi, "Wi-Fi"),
+                (QrContentType::Email, "Email"),
+                (QrContentType::Sms, "SMS"),
+                (QrContentType::Phone, "Phone"),
+                (QrContentType::Contact, "Contact"),
             ] {
                 let active = self.content_type == kind;
-                let button = egui::Button::new(
-                    RichText::new(format!("{glyph}\n{label}"))
-                        .size(10.5)
-                        .strong()
-                        .color(if active { CYAN_SOFT } else { TEXT_SECONDARY }),
-                )
-                .fill(if active { ACTIVE_BG } else { INPUT })
-                .stroke(Stroke::new(1.0_f32, if active { ACCENT } else { BORDER_SUBTLE }))
-                .min_size(Vec2::new(67.0, 54.0));
-                if ui.add(button).clicked() {
+                let (rect, response) = ui.allocate_exact_size(
+                    Vec2::new(tile_width, 68.0),
+                    egui::Sense::click(),
+                );
+                let fill = if active { ACTIVE_BG } else { INPUT };
+                let edge = if active { ACCENT } else { BORDER_SUBTLE };
+                ui.painter().rect_filled(rect, 7.0, fill);
+                ui.painter().rect_stroke(rect, 7.0, Stroke::new(1.0_f32, edge));
+
+                let icon_center = egui::pos2(rect.center().x, rect.top() + 24.0);
+                let icon_rect = egui::Rect::from_center_size(icon_center, Vec2::splat(27.0));
+                paint_qr_type_icon(
+                    ui.painter(),
+                    icon_rect,
+                    kind,
+                    if active { CYAN_SOFT } else { TEXT_SECONDARY },
+                );
+                ui.painter().text(
+                    egui::pos2(rect.center().x, rect.bottom() - 13.0),
+                    egui::Align2::CENTER_CENTER,
+                    label,
+                    egui::FontId::proportional(10.5),
+                    if active { TEXT } else { TEXT_SECONDARY },
+                );
+
+                if response.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if response.clicked() {
                     self.content_type = kind;
                 }
             }
@@ -324,55 +355,96 @@ impl QrCodeEditor {
         egui::Frame::none()
             .fill(CARD)
             .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-            .rounding(7.0)
+            .rounding(8.0)
             .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new("APPEARANCE").strong().size(10.5).color(CYAN));
-                ui.add_space(10.0);
-                ui.label(RichText::new("Module shape").size(11.5).color(TEXT_SECONDARY));
+                ui.add_space(12.0);
+
+                ui.label(RichText::new("MODULE SHAPE").strong().size(9.5).color(MUTED));
+                ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     for (style, label) in [
                         (QrDotStyle::Square, "Square"),
                         (QrDotStyle::Rounded, "Rounded"),
                         (QrDotStyle::Dots, "Dots"),
                     ] {
-                        ui.selectable_value(&mut self.dot_style, style, label);
+                        let selected = self.dot_style == style;
+                        let button = egui::Button::new(
+                            RichText::new(label)
+                                .size(11.0)
+                                .strong()
+                                .color(if selected { CYAN_SOFT } else { TEXT_SECONDARY }),
+                        )
+                        .fill(if selected { ACTIVE_BG } else { INPUT })
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if selected { ACCENT } else { BORDER_SUBTLE },
+                        ))
+                        .min_size(Vec2::new(84.0, 32.0));
+                        if ui.add(button).clicked() {
+                            self.dot_style = style;
+                        }
                     }
                 });
-                ui.add_space(9.0);
-                ui.label(RichText::new("Colours").size(11.5).color(TEXT_SECONDARY));
+
+                ui.add_space(14.0);
+                ui.label(RichText::new("COLOURS").strong().size(9.5).color(MUTED));
+                ui.add_space(7.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("QR colour");
-                    ui.color_edit_button_srgba(&mut self.foreground);
-                    ui.add_space(12.0);
-                    ui.label("Background");
-                    ui.color_edit_button_srgba(&mut self.background);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Code").size(11.0).color(TEXT_SECONDARY));
+                        ui.color_edit_button_srgba(&mut self.foreground);
+                    });
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Background").size(11.0).color(TEXT_SECONDARY));
+                        ui.color_edit_button_srgba(&mut self.background);
+                    });
                 });
+                ui.add_space(6.0);
+                ui.label(RichText::new("PRESETS").size(9.5).color(MUTED));
                 ui.add_space(5.0);
-                ui.label(RichText::new("Quick palettes").size(10.5).color(MUTED));
                 ui.horizontal_wrapped(|ui| {
-                    if ui.small_button("Forge blue").clicked() {
-                        self.foreground = Color32::from_rgb(12, 46, 68);
-                        self.background = Color32::WHITE;
-                    }
-                    if ui.small_button("Midnight").clicked() {
-                        self.foreground = Color32::from_rgb(23, 35, 83);
-                        self.background = Color32::from_rgb(239, 244, 255);
-                    }
-                    if ui.small_button("Forest").clicked() {
-                        self.foreground = Color32::from_rgb(22, 75, 58);
-                        self.background = Color32::from_rgb(242, 250, 244);
-                    }
-                    if ui.small_button("Plum").clicked() {
-                        self.foreground = Color32::from_rgb(91, 34, 91);
-                        self.background = Color32::from_rgb(255, 246, 255);
+                    for (label, foreground, background) in [
+                        ("Forge", Color32::from_rgb(12, 46, 68), Color32::WHITE),
+                        ("Midnight", Color32::from_rgb(23, 35, 83), Color32::from_rgb(239, 244, 255)),
+                        ("Forest", Color32::from_rgb(22, 75, 58), Color32::from_rgb(242, 250, 244)),
+                        ("Plum", Color32::from_rgb(91, 34, 91), Color32::from_rgb(255, 246, 255)),
+                    ] {
+                        let selected = self.foreground == foreground && self.background == background;
+                        let button = egui::Button::new(
+                            RichText::new(label)
+                                .size(10.5)
+                                .strong()
+                                .color(foreground),
+                        )
+                        .fill(background)
+                        .stroke(Stroke::new(
+                            if selected { 1.8_f32 } else { 1.0_f32 },
+                            if selected { ACCENT } else { BORDER_SUBTLE },
+                        ))
+                        .min_size(Vec2::new(66.0, 30.0));
+                        if ui.add(button).clicked() {
+                            self.foreground = foreground;
+                            self.background = background;
+                        }
                     }
                 });
-                ui.add_space(9.0);
-                ui.label(RichText::new("Error correction").size(11.5).color(TEXT_SECONDARY));
+
+                ui.add_space(14.0);
+                ui.label(RichText::new("ERROR CORRECTION").strong().size(9.5).color(MUTED));
+                ui.add_space(5.0);
                 if self.logo_path.is_some() {
-                    ui.label(RichText::new("High · required for logo").size(10.5).color(CYAN));
+                    egui::Frame::none()
+                        .fill(ACTIVE_BG)
+                        .rounding(6.0)
+                        .inner_margin(egui::Margin::symmetric(9.0, 7.0))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("High · enabled for center logo")
+                                .size(10.5).color(CYAN_SOFT));
+                        });
                 } else {
                     egui::ComboBox::from_id_salt("qr-error-correction")
                         .selected_text(match self.error_correction {
@@ -387,8 +459,10 @@ impl QrCodeEditor {
                             ui.selectable_value(&mut self.error_correction, QrErrorCorrection::High, "Very high");
                         });
                 }
-                ui.add_space(10.0);
-                ui.label(RichText::new("CENTER LOGO").strong().size(10.5).color(CYAN));
+
+                ui.add_space(14.0);
+                ui.label(RichText::new("CENTER LOGO").strong().size(9.5).color(MUTED));
+                ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(!dialog_open, egui::Button::new("Add logo")).clicked() {
                         choose_logo = true;
@@ -397,17 +471,23 @@ impl QrCodeEditor {
                         self.set_logo(None);
                     }
                     if let Some(path) = &self.logo_path {
-                        ui.label(RichText::new(path.file_name().unwrap_or_default().to_string_lossy())
-                            .size(10.5).color(TEXT_SECONDARY));
+                        ui.add(egui::Label::new(
+                            RichText::new(path.file_name().unwrap_or_default().to_string_lossy())
+                                .size(10.5).color(TEXT_SECONDARY),
+                        ).truncate());
                     }
                 });
                 if self.logo_path.is_none() {
-                    ui.label(RichText::new("PNG, JPG, WebP or TIFF").size(10.5).color(MUTED));
+                    ui.label(RichText::new("PNG, JPG, WebP or TIFF").size(10.0).color(MUTED));
                 }
+
                 let contrast = contrast_ratio(self.foreground, self.background);
                 if contrast < 4.5 || luminance(self.foreground) >= luminance(self.background) {
-                    ui.add_space(7.0);
-                    ui.colored_label(WARNING, "Low contrast or inverted colours may make the QR code difficult to scan.");
+                    ui.add_space(8.0);
+                    ui.colored_label(
+                        WARNING,
+                        "Low contrast or inverted colours may make the QR code difficult to scan.",
+                    );
                 }
             });
         choose_logo
@@ -424,27 +504,29 @@ impl QrCodeEditor {
         let mut actions = QrEditorActions::default();
         let options = self.options().ok();
         let can_export = options.is_some() && !running;
+
         egui::Frame::none()
             .fill(CARD)
             .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-            .rounding(7.0)
+            .rounding(8.0)
             .inner_margin(egui::Margin::same(15.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("PREVIEW").strong().size(10.5).color(CYAN));
+                    ui.label(RichText::new("LIVE PREVIEW").strong().size(10.5).color(CYAN));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new("● LIVE").size(9.5).strong().color(GREEN));
+                        ui.label(RichText::new("PNG").size(9.5).strong().color(MUTED));
                     });
                 });
                 ui.add_space(12.0);
-                let preview_side = ui.available_width().min(270.0).max(150.0);
+
+                let preview_side = ui.available_width().clamp(72.0, 250.0);
                 ui.vertical_centered(|ui| {
                     egui::Frame::none()
                         .fill(self.background)
                         .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-                        .rounding(8.0)
-                        .inner_margin(egui::Margin::same(8.0))
+                        .rounding(9.0)
+                        .inner_margin(egui::Margin::same(7.0))
                         .show(ui, |ui| {
                             if let Some(texture) = &self.preview_texture {
                                 ui.add_sized(
@@ -461,7 +543,7 @@ impl QrCodeEditor {
                                     rect.center(),
                                     egui::Align2::CENTER_CENTER,
                                     "Your QR code\nwill appear here",
-                                    egui::FontId::proportional(13.0),
+                                    egui::FontId::proportional(12.0),
                                     MUTED,
                                 );
                             }
@@ -471,43 +553,69 @@ impl QrCodeEditor {
                     ui.add_space(6.0);
                     ui.colored_label(RED, error);
                 }
-                ui.add_space(11.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("QR code preview").size(11.5).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new("1024 × 1024 px").size(10.0).color(MUTED));
-                    });
-                });
-                ui.add_space(4.0);
-                ui.label(RichText::new("Keep the quiet zone clear for reliable scanning.").size(10.5).color(MUTED));
-                ui.add_space(12.0);
+                ui.add_space(10.0);
+                ui.label(RichText::new("Square PNG · 1024 × 1024 px")
+                    .size(10.5).color(MUTED));
+                ui.add_space(13.0);
                 ui.separator();
-                ui.add_space(9.0);
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new("OUTPUT FOLDER").size(9.5).strong().color(CYAN));
-                        ui.add(egui::Label::new(
-                            RichText::new(output_dir.display().to_string()).size(10.5).color(TEXT_SECONDARY),
-                        ).truncate());
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!dialog_open && !running, egui::Button::new("Browse…")).clicked() {
-                            actions.choose_output_folder = true;
+                ui.add_space(10.0);
+
+                ui.label(RichText::new("SAVE TO").strong().size(9.5).color(CYAN));
+                ui.add_space(5.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::Label::new(
+                        RichText::new(output_dir.display().to_string())
+                            .size(10.5).color(TEXT_SECONDARY),
+                    ).truncate());
+                    if ui.add_enabled(
+                        !dialog_open && !running,
+                        egui::Button::new("Browse…"),
+                    ).clicked() {
+                        actions.choose_output_folder = true;
+                    }
+                });
+
+                ui.add_space(12.0);
+                let button_width = ui.available_width();
+                if button_width >= 280.0 {
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(
+                            options.is_some(),
+                            egui::Button::new("Copy content").min_size(Vec2::new(108.0, 40.0)),
+                        ).clicked() {
+                            if let Some(options) = &options {
+                                ui.ctx().copy_text(options.payload.clone());
+                            }
+                        }
+                        let label = if queue_mode { "Add to queue" } else { "Save QR as PNG" };
+                        if ui.add_enabled(
+                            can_export,
+                            egui::Button::new(RichText::new(label).strong())
+                                .fill(ACCENT)
+                                .min_size(Vec2::new(140.0, 40.0)),
+                        ).clicked() {
+                            actions.export = true;
                         }
                     });
-                });
-                ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if ui.add_enabled(options.is_some(), egui::Button::new("Copy content").min_size(Vec2::new(105.0, 38.0))).clicked() {
+                } else {
+                    if ui.add_enabled(
+                        options.is_some(),
+                        egui::Button::new("Copy content").min_size(Vec2::new(button_width, 38.0)),
+                    ).clicked() {
                         if let Some(options) = &options {
                             ui.ctx().copy_text(options.payload.clone());
                         }
                     }
-                    let label = if queue_mode { "Add to queue" } else { "Save PNG" };
-                    if ui.add_enabled(can_export, egui::Button::new(RichText::new(label).strong()).fill(ACCENT).min_size(Vec2::new(120.0, 38.0))).clicked() {
+                    let label = if queue_mode { "Add to queue" } else { "Save QR as PNG" };
+                    if ui.add_enabled(
+                        can_export,
+                        egui::Button::new(RichText::new(label).strong())
+                            .fill(ACCENT)
+                            .min_size(Vec2::new(button_width, 42.0)),
+                    ).clicked() {
                         actions.export = true;
                     }
-                });
+                }
             });
         actions
     }
@@ -674,6 +782,68 @@ impl QrCodeEditor {
                 fields.push("END:VCARD".to_owned());
                 Ok(fields.join("\r\n"))
             }
+        }
+    }
+}
+
+fn paint_qr_type_icon(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    kind: QrContentType,
+    color: Color32,
+) {
+    let center = rect.center();
+    let stroke = Stroke::new(1.7_f32, color);
+    let point = |x: f32, y: f32| egui::pos2(center.x + x, center.y + y);
+
+    match kind {
+        QrContentType::Website => {
+            painter.circle_stroke(center, 9.0, stroke);
+            painter.line_segment([point(-8.0, 0.0), point(8.0, 0.0)], stroke);
+            painter.line_segment([point(0.0, -8.0), point(0.0, 8.0)], stroke);
+            painter.line_segment([point(-4.5, -7.5), point(-4.5, 7.5)], Stroke::new(1.0, color));
+            painter.line_segment([point(4.5, -7.5), point(4.5, 7.5)], Stroke::new(1.0, color));
+        }
+        QrContentType::Text => {
+            painter.line_segment([point(-9.0, -6.0), point(9.0, -6.0)], stroke);
+            painter.line_segment([point(-9.0, 0.0), point(6.0, 0.0)], stroke);
+            painter.line_segment([point(-9.0, 6.0), point(2.0, 6.0)], stroke);
+        }
+        QrContentType::Wifi => {
+            painter.line_segment([point(-10.0, -3.0), point(0.0, -9.0)], stroke);
+            painter.line_segment([point(0.0, -9.0), point(10.0, -3.0)], stroke);
+            painter.line_segment([point(-6.5, 1.0), point(0.0, -4.0)], stroke);
+            painter.line_segment([point(0.0, -4.0), point(6.5, 1.0)], stroke);
+            painter.circle_filled(point(0.0, 7.0), 1.8, color);
+        }
+        QrContentType::Email => {
+            let envelope = egui::Rect::from_center_size(center, Vec2::new(23.0, 16.0));
+            painter.rect_stroke(envelope, 3.0, stroke);
+            painter.line_segment([envelope.left_top(), center], stroke);
+            painter.line_segment([envelope.right_top(), center], stroke);
+        }
+        QrContentType::Sms => {
+            let bubble = egui::Rect::from_center_size(point(0.0, -1.0), Vec2::new(22.0, 16.0));
+            painter.rect_stroke(bubble, 4.0, stroke);
+            painter.line_segment([point(-5.0, 7.0), point(-8.0, 11.0)], stroke);
+            painter.line_segment([point(-8.0, 11.0), point(0.0, 7.0)], stroke);
+            painter.line_segment([point(-6.0, -2.0), point(6.0, -2.0)], Stroke::new(1.2, color));
+            painter.line_segment([point(-6.0, 2.0), point(2.0, 2.0)], Stroke::new(1.2, color));
+        }
+        QrContentType::Phone => {
+            let phone = egui::Rect::from_center_size(center, Vec2::new(15.0, 25.0));
+            painter.rect_stroke(phone, 3.5, stroke);
+            painter.line_segment([point(-3.0, -8.5), point(3.0, -8.5)], Stroke::new(1.1, color));
+            painter.circle_filled(point(0.0, 8.5), 1.1, color);
+        }
+        QrContentType::Contact => {
+            painter.circle_stroke(point(0.0, -5.0), 4.5, stroke);
+            painter.line_segment([point(-9.0, 9.0), point(-7.0, 4.0)], stroke);
+            painter.line_segment([point(-7.0, 4.0), point(-3.0, 1.0)], stroke);
+            painter.line_segment([point(-3.0, 1.0), point(3.0, 1.0)], stroke);
+            painter.line_segment([point(3.0, 1.0), point(7.0, 4.0)], stroke);
+            painter.line_segment([point(7.0, 4.0), point(9.0, 9.0)], stroke);
+            painter.line_segment([point(-9.0, 9.0), point(9.0, 9.0)], stroke);
         }
     }
 }
