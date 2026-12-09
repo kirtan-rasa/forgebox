@@ -15,27 +15,13 @@ impl ForgeApp {
                 .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                 .inner_margin(egui::Margin { left: 10.0, right: 10.0, top: 12.0, bottom: 10.0 }))
             .show(ctx, |ui| {
-                const FORGEBOX_ASCII: &str = r#"888888  dP"Yb  88""Yb  dP""b8 888888 88""Yb  dP"Yb  Yb  dP
-88__   dP   Yb 88__dP dP   `" 88__   88__dP dP   Yb  YbdP
-88""   Yb   dP 88"Yb  Yb  "88 88""   88""Yb Yb   dP  dPYb
-88      YbodP  88  Yb  YboodP 888888 88oodP  YbodP  dP  Yb"#;
-                let ascii_font = egui::FontId::monospace(5.2);
-                let ascii_width = ui.fonts(|fonts| {
-                    fonts.layout_no_wrap(FORGEBOX_ASCII.to_owned(), ascii_font.clone(), CYAN).size().x
-                });
                 ui.vertical_centered(|ui| {
-                    if ascii_width <= ui.available_width() {
-                        ui.add(egui::Label::new(
-                            RichText::new(FORGEBOX_ASCII).font(ascii_font).color(CYAN)
-                        ).wrap());
-                    } else {
-                        ui.label(
-                            RichText::new("ForgeBox")
-                                .font(egui::FontId::monospace(17.0))
-                                .strong()
-                                .color(CYAN)
-                        );
-                    }
+                    ui.label(
+                        RichText::new("ForgeBox")
+                            .font(egui::FontId::proportional(17.0))
+                            .strong()
+                            .color(CYAN)
+                    );
                 });
                 ui.add_space(10.0);
                 // This inner UI is clipped to the content area. Remember the
