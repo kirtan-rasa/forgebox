@@ -16,10 +16,10 @@ impl ForgeApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(texture) = &self.logo_texture {
-                        ui.add(egui::Image::new((texture.id(), Vec2::splat(32.0))));
+                        ui.add(egui::Image::new((texture.id(), Vec2::splat(35.0))));
                     } else {
-                        ui.add_sized([32.0, 32.0], egui::Label::new(
-                            RichText::new(glyph_text(self.icons_loaded, "󰉋")).font(icon_font(21.0)).color(CYAN)
+                        ui.add_sized([35.0, 35.0], egui::Label::new(
+                            RichText::new(glyph_text(self.icons_loaded, "󰉋")).font(icon_font(23.0)).color(CYAN)
                         ).selectable(false));
                     }
                     ui.add_space(4.0);
