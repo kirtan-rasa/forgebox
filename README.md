@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/forgebox-512.png" width="112" alt="ForgeBox logo">
-</p>
-
 <h1 align="center">ForgeBox</h1>
 
 <p align="center">
