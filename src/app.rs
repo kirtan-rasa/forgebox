@@ -739,6 +739,9 @@ impl ForgeApp {
             // The job owns snapshots of its inputs and options. Reset the editor
             // so another task can be staged without changing queued work.
             self.files.clear();
+            if self.selected_tool == ToolId::VideoSticker {
+                self.video_sticker.set_input(None);
+            }
             self.images_order_manually_edited = false;
             self.secondary_file = None;
             self.selection_notice = None;

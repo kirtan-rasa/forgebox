@@ -26,6 +26,10 @@ impl ForgeApp {
             // Keep title, stepper and navigation outside the scroll area. Only the active step content scrolls.
             // This prevents egui from restoring a stale scroll offset above the upload panel.
             ui.set_width(ui.available_width());
+            if matches!(self.selected_tool, ToolId::GenerateQr | ToolId::VideoSticker) {
+                self.render_studio_workspace(ui, dragging_external_files);
+                return;
+            }
             let tool = info(self.selected_tool);
             ui.add_space(6.0);
             // Compact, centered tool heading: constrain the card width as well as
@@ -886,5 +890,182 @@ impl ForgeApp {
             });
             });
         });
+    fn render_studio_workspace(
+        &mut self,
+        ui: &mut egui::Ui,
+        dragging_external_files: bool,
+    ) {
+        let is_qr = self.selected_tool == ToolId::GenerateQr;
+        render_studio_stepper(
+            ui,
+            if is_qr { ["CONTENT", "DESIGN", "EXPORT"] } else { ["CLIP", "FRAME", "EXPORT"] },
+        );
+        ui.add_space(14.0);
+
+        egui::ScrollArea::vertical()
+            .id_salt(("forgebox-studio-scroll", self.selected_tool))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if dragging_external_files && !self.running {
+                    ui.label(RichText::new("Drop files to add them").strong().color(CYAN));
+                    ui.add_space(7.0);
+                }
+
+                if self.selected_tool == ToolId::GenerateQr {
+                    let actions = self.qr_editor.render(
+                        ui,
+                        self.dialog_open,
+                        self.running,
+                        self.queue_mode,
+                        &self.output_dir,
+                    );
+                    if actions.choose_logo { self.choose_qr_logo(); }
+                    if actions.choose_output_folder { self.choose_output_folder(); }
+                    if actions.export { self.start_job(); }
+                } else {
+                    let actions = self.video_sticker.render_studio(
+                        ui,
+                        self.dialog_open,
+                        self.running,
+                        self.queue_mode,
+                        &self.output_dir,
+                    );
+                    if actions.choose_video { self.choose_files(); }
+                    if actions.choose_output_folder { self.choose_output_folder(); }
+                    if actions.export { self.start_job(); }
+                }
+            });
+
+        self.render_studio_status(ui);
+        self.render_queue(ui);
+    }
+
+    fn render_studio_status(&mut self, ui: &mut egui::Ui) {
+        if self.running {
+            ui.add_space(12.0);
+            egui::Frame::none()
+                .fill(STATUS_RUNNING)
+                .stroke(Stroke::new(1.0, STATUS_RUNNING_BORDER))
+                .rounding(8.0)
+                .inner_margin(egui::Margin::symmetric(12.0, 10.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(format!("Processing: {}", self.active_task_name)).strong().color(CYAN));
+                            ui.label(RichText::new(if self.cancel_requested {
+                                "Waiting for the active process to stop…"
+                            } else if self.execution_status.is_empty() {
+                                "Preparing output…"
+                            } else {
+                                self.execution_status.as_str()
+                            }).size(11.0).color(MUTED));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.add_enabled(!self.cancel_requested, egui::Button::new("Cancel")).clicked() {
+                                self.cancel_job();
+                            }
+                        });
+                    });
+                });
+            return;
+        }
+        if self.logs.is_empty() { return; }
+
+        let has_error = self.logs.iter().any(|(ok, message)| !ok && !message.starts_with("Open folder:"));
+        let has_warning = self.logs.iter().any(|(ok, message)| *ok && message.starts_with("Warning:"));
+        let has_success = self.logs.iter().any(|(ok, message)| *ok && message.starts_with("Done:"));
+        let (fill, edge, tint, heading) = if self.completed_cancelled {
+            (STATUS_WARNING, STATUS_WARNING_BORDER, WARNING, "Export cancelled")
+        } else if has_error {
+            (STATUS_ERROR, STATUS_ERROR_BORDER, RED, "Export failed")
+        } else if has_warning {
+            (STATUS_WARNING, STATUS_WARNING_BORDER, WARNING, "Export completed with warnings")
+        } else if has_success {
+            (STATUS_SUCCESS, STATUS_SUCCESS_BORDER, GREEN, "Export completed")
+        } else {
+            return;
+        };
+
+        ui.add_space(12.0);
+        egui::Frame::none()
+            .fill(fill)
+            .stroke(Stroke::new(1.0, edge))
+            .rounding(8.0)
+            .inner_margin(egui::Margin::symmetric(12.0, 10.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(heading).strong().color(tint));
+                        for (_, message) in self.logs.iter().filter(|(ok, message)| !*ok || message.starts_with("Done:") || message.starts_with("Warning:")) {
+                            ui.add(egui::Label::new(RichText::new(message).size(11.0).color(TEXT_SECONDARY)).wrap());
+                        }
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if let Some(output_dir) = self.last_output_dir.clone() {
+                            if ui.button("Open folder").clicked() {
+                                #[cfg(target_os = "linux")]
+                                {
+                                    let directory = if output_dir.is_dir() {
+                                        Some(output_dir.clone())
+                                    } else {
+                                        output_dir.parent().filter(|path| path.is_dir()).map(PathBuf::from)
+                                    };
+                                    if let Some(directory) = directory {
+                                        std::thread::spawn(move || {
+                                            let _ = super::super::open_folder::open_folder(&directory);
+                                        });
+                                    }
+                                }
+                                #[cfg(target_os = "macos")]
+                                { let _ = std::process::Command::new("open").arg(&output_dir).spawn(); }
+                            }
+                        }
+                    });
+                });
+            });
     }
 }
+}
+
+fn render_studio_stepper(ui: &mut egui::Ui, labels: [&str; 3]) {
+    egui::Frame::none()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0, Color32::from_rgb(24, 76, 106)))
+        .rounding(7.0)
+        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+        .show(ui, |ui| {
+            let width = ui.available_width();
+            let step_width = (width - 72.0).max(0.0) / 3.0;
+            ui.allocate_ui_with_layout(
+                Vec2::new(width, 38.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    for (index, label) in labels.iter().enumerate() {
+                        ui.add_sized(
+                            [step_width, 34.0],
+                            egui::Button::new(
+                                RichText::new(format!("{}  {}", index + 1, label))
+                                    .font(FontId::monospace(11.0))
+                                    .strong()
+                                    .color(if index == 0 { CYAN } else { MUTED }),
+                            )
+                            .fill(if index == 0 { ACTIVE_BG } else { Color32::TRANSPARENT })
+                            .stroke(Stroke::NONE),
+                        );
+                        if index < 2 {
+                            let (rect, _) = ui.allocate_exact_size(Vec2::new(36.0, 24.0), egui::Sense::hover());
+                            let y = rect.center().y;
+                            let start = egui::pos2(rect.left() + 2.0, y);
+                            let tip = egui::pos2(rect.right() - 5.0, y);
+                            ui.painter().line_segment([start, tip], Stroke::new(1.3, BORDER));
+                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y - 3.0), tip], Stroke::new(1.3, BORDER));
+                            ui.painter().line_segment([egui::pos2(tip.x - 5.0, y + 3.0), tip], Stroke::new(1.3, BORDER));
+                        }
+                    }
+                },
+            );
+        });
+}
+

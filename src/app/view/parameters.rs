@@ -47,12 +47,7 @@ pub(super) fn parameter_ui(ui: &mut egui::Ui, app: &mut ForgeApp) {
             ui.text_edit_singleline(&mut app.language);
             ui.label(RichText::new("Examples: eng, rus, eng+rus. The corresponding Tesseract language data must be installed.").size(11.0).color(MUTED));
         }
-        ToolId::GenerateQr => {
-            let choose_logo = app.qr_editor.render(ui, app.dialog_open);
-            if choose_logo {
-                app.choose_qr_logo();
-            }
-        }
+        ToolId::GenerateQr => {}
         ToolId::PdfRotate => {
             ui.label(RichText::new("Rotation angle").size(12.0));
             egui::ComboBox::from_id_salt("rotation").selected_text(format!("{}°", app.rotation)).show_ui(ui, |ui| {
