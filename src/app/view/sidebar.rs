@@ -7,7 +7,8 @@ use eframe::egui::{self, RichText, Stroke, Vec2};
 
 impl ForgeApp {
     pub(super) fn render_sidebar(&mut self, ctx: &egui::Context, sidebar_width: f32, compact_ui: bool) {
-        egui::SidePanel::left("forge-sidebar")
+        let mut divider: Option<(f32, Stroke)> = None;
+        let sidebar = egui::SidePanel::left("forge-sidebar")
             .exact_width(sidebar_width)
             .resizable(false)
             .frame(egui::Frame::none().fill(PANEL)
@@ -37,21 +38,12 @@ impl ForgeApp {
                     }
                 });
                 ui.add_space(10.0);
-                // The panel has a 10 px right inner margin. Extend the divider
-                // through that margin so it reaches the visible panel edge.
-                let divider_y = ui.cursor().top() + 0.5;
-                let divider_left = ui.max_rect().left();
-                let divider_right = ui.max_rect().right() + 10.0;
-                let divider_painter = ui.painter().with_clip_rect(
-                    ui.clip_rect().expand2(Vec2::new(0.0, 10.0))
-                );
-                divider_painter.line_segment(
-                    [
-                        egui::pos2(divider_left, divider_y),
-                        egui::pos2(divider_right, divider_y),
-                    ],
+                // This inner UI is clipped to the content area. Remember the
+                // divider position and paint it later against the full panel rect.
+                divider = Some((
+                    ui.cursor().top() + 0.5,
                     ui.visuals().widgets.noninteractive.bg_stroke,
-                );
+                ));
                 ui.add_space(1.0);
                 ui.add_space(8.0);
 
@@ -143,5 +135,16 @@ impl ForgeApp {
                     }
                 });
             });
+
+        if let Some((y, stroke)) = divider {
+            let rect = sidebar.response.rect;
+            ctx.layer_painter(sidebar.response.layer_id).line_segment(
+                [
+                    egui::pos2(rect.left() + 10.0, y),
+                    egui::pos2(rect.right() - 1.0, y),
+                ],
+                stroke,
+            );
+        }
     }
 }
