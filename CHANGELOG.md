@@ -1,5 +1,8 @@
 ## Unreleased
 
+### Fixed
+- Run temporary Fedora RPM signature-database operations through the privileged wrapper so RPM can create its transaction lock on RPM 6 systems.
+
 ## 0.7.0 - 2026-12-10
 
 ### Improved
