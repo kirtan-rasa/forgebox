@@ -26,55 +26,55 @@ impl ForgeApp {
             // Keep title, stepper and navigation outside the scroll area. Only the active step content scrolls.
             // This prevents egui from restoring a stale scroll offset above the upload panel.
             ui.set_width(ui.available_width());
-            let tool = info(self.selected_tool);
-            ui.add_space(6.0);
-            // Compact, centered tool heading: constrain the card width as well as
-            // centering its text. Use the standard UI font; hierarchy comes from size/weight.
-            let full_header_width = ui.available_width();
-            let header_width = full_header_width.min(if compact_ui { 520.0 } else { 840.0 });
-            ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                egui::Frame::none()
-                    .fill(CARD)
-                    .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
-                    .rounding(6.0)
-                    .inner_margin(egui::Margin { left: 12.0, right: 12.0, top: 9.0, bottom: 9.0 })
-                    .show(ui, |ui| {
-                        ui.set_width((header_width - 24.0).max(1.0));
-                        ui.vertical_centered(|ui| {
-                            ui.label(
-                                RichText::new(tool.name)
+            if self.selected_tool == ToolId::GenerateQr {
+                self.render_studio_workspace(ui, dragging_external_files);
+                return;
+            }
+            if self.selected_tool != ToolId::VideoSticker {
+                let tool = info(self.selected_tool);
+                ui.add_space(6.0);
+                let full_header_width = ui.available_width();
+                let header_width = full_header_width.min(if compact_ui { 520.0 } else { 840.0 });
+                ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                    egui::Frame::none()
+                        .fill(CARD)
+                        .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
+                        .rounding(6.0)
+                        .inner_margin(egui::Margin { left: 12.0, right: 12.0, top: 9.0, bottom: 9.0 })
+                        .show(ui, |ui| {
+                            ui.set_width((header_width - 24.0).max(1.0));
+                            ui.vertical_centered(|ui| {
+                                ui.label(RichText::new(tool.name)
                                     .size(if compact_ui { 22.0 } else { 29.0 })
-                                    .strong()
-                                    .color(CYAN),
-                            );
-                            ui.add_space(3.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(tool.description)
-                                        .size(13.0)
+                                    .strong().color(CYAN));
+                                ui.add_space(3.0);
+                                ui.add(egui::Label::new(
+                                    RichText::new(tool.description).size(13.0)
                                         .color(Color32::from_rgb(111, 163, 194)),
-                                )
-                                .halign(Align::Center)
-                                .wrap(),
-                            );
-                            ui.add(
-                                egui::Label::new(
+                                ).halign(Align::Center).wrap());
+                                ui.add(egui::Label::new(
                                     RichText::new(format!("Requires: {}", tool.dependencies))
-                                        .size(10.5)
-                                        .color(MUTED),
-                                )
-                                .halign(Align::Center)
-                                .wrap(),
-                            );
+                                        .size(10.5).color(MUTED),
+                                ).halign(Align::Center).wrap());
+                            });
                         });
-                    });
-            });
-            ui.add_space(7.0);
+                });
+                ui.add_space(7.0);
+            } else {
+                // Keep the existing sticker editor and wizard; hide only its large banner.
+                ui.add_space(6.0);
+            }
 
             // One connected wizard bar. Tools without options expose only Files and Save.
             let visible_steps = self.wizard_step_sequence();
-            let first_label = if self.selected_tool == ToolId::GenerateQr { "Content" } else if self.selected_tool == ToolId::VideoSticker { "Video" } else { "Files" };
-            let options_label = if self.selected_tool == ToolId::VideoSticker { "Edit" } else { "Options" };
+            let first_label = if self.selected_tool == ToolId::VideoSticker { "Video" } else { "Files" };
+            let options_label = if self.selected_tool == ToolId::VideoSticker {
+                "Edit"
+            } else if self.selected_tool == ToolId::GenerateQr {
+                "Create"
+            } else {
+                "Options"
+            };
             egui::Frame::none()
                 .fill(PANEL)
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(24, 76, 106)))
@@ -159,7 +159,7 @@ impl ForgeApp {
                                     } else if visible_index == current_index + 1 {
                                         let can_advance = match self.wizard_step {
                                             0 => self.can_advance_from_files(),
-                                            1 => self.selected_tool != ToolId::GenerateQr || !self.text.trim().is_empty(),
+                                            1 => self.can_advance_from_options(),
                                             _ => false,
                                         };
                                         if can_advance {
@@ -188,7 +188,7 @@ impl ForgeApp {
                         row_ui.allocate_ui_with_layout(Vec2::new(controls_width, 40.0), Layout::right_to_left(Align::Center), |ui| {
                             let can_next = match self.wizard_step {
                                 0 => self.can_advance_from_files(),
-                                1 => self.selected_tool != ToolId::GenerateQr || !self.text.trim().is_empty(),
+                                1 => self.can_advance_from_options(),
                                 _ => false,
                             };
                             let current_index = visible_steps.iter().position(|step_id| *step_id == self.wizard_step).unwrap_or(0);
@@ -880,5 +880,121 @@ impl ForgeApp {
             });
             });
         });
+    }
+
+    fn render_studio_workspace(
+        &mut self,
+        ui: &mut egui::Ui,
+        dragging_external_files: bool,
+    ) {
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical()
+            .id_salt(("forgebox-qr-studio-scroll", ToolId::GenerateQr))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if dragging_external_files && !self.running {
+                    ui.label(RichText::new("Drop files to add them").strong().color(CYAN));
+                    ui.add_space(7.0);
+                }
+                let actions = self.qr_editor.render(
+                    ui,
+                    self.dialog_open,
+                    self.running,
+                    self.queue_mode,
+                    &self.output_dir,
+                );
+                if actions.choose_logo { self.choose_qr_logo(); }
+                if actions.choose_output_folder { self.choose_output_folder(); }
+                if actions.export { self.start_job(); }
+            });
+        self.render_studio_status(ui);
+        self.render_queue(ui);
+    }
+
+    fn render_studio_status(&mut self, ui: &mut egui::Ui) {
+        if self.running {
+            ui.add_space(12.0);
+            egui::Frame::none()
+                .fill(STATUS_RUNNING)
+                .stroke(Stroke::new(1.0_f32, STATUS_RUNNING_BORDER))
+                .rounding(8.0)
+                .inner_margin(egui::Margin::symmetric(12.0, 10.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(format!("Processing: {}", self.active_task_name)).strong().color(CYAN));
+                            ui.label(RichText::new(if self.cancel_requested {
+                                "Waiting for the active process to stop…"
+                            } else if self.execution_status.is_empty() {
+                                "Preparing output…"
+                            } else {
+                                self.execution_status.as_str()
+                            }).size(11.0).color(MUTED));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.add_enabled(!self.cancel_requested, egui::Button::new("Cancel")).clicked() {
+                                self.cancel_job();
+                            }
+                        });
+                    });
+                });
+            return;
+        }
+        if self.logs.is_empty() { return; }
+
+        let has_error = self.logs.iter().any(|(ok, message)| !ok && !message.starts_with("Open folder:"));
+        let has_warning = self.logs.iter().any(|(ok, message)| *ok && message.starts_with("Warning:"));
+        let has_success = self.logs.iter().any(|(ok, message)| *ok && message.starts_with("Done:"));
+        let (fill, edge, tint, heading) = if self.completed_cancelled {
+            (STATUS_WARNING, STATUS_WARNING_BORDER, WARNING, "Export cancelled")
+        } else if has_error {
+            (STATUS_ERROR, STATUS_ERROR_BORDER, RED, "Export failed")
+        } else if has_warning {
+            (STATUS_WARNING, STATUS_WARNING_BORDER, WARNING, "Export completed with warnings")
+        } else if has_success {
+            (STATUS_SUCCESS, STATUS_SUCCESS_BORDER, GREEN, "Export completed")
+        } else {
+            return;
+        };
+
+        ui.add_space(12.0);
+        egui::Frame::none()
+            .fill(fill)
+            .stroke(Stroke::new(1.0_f32, edge))
+            .rounding(8.0)
+            .inner_margin(egui::Margin::symmetric(12.0, 10.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(heading).strong().color(tint));
+                        for (_, message) in self.logs.iter().filter(|(ok, message)| !*ok || message.starts_with("Done:") || message.starts_with("Warning:")) {
+                            ui.add(egui::Label::new(RichText::new(message).size(11.0).color(TEXT_SECONDARY)).wrap());
+                        }
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if let Some(output_dir) = self.last_output_dir.clone() {
+                            if ui.button("Open folder").clicked() {
+                                #[cfg(target_os = "linux")]
+                                {
+                                    let directory = if output_dir.is_dir() {
+                                        Some(output_dir.clone())
+                                    } else {
+                                        output_dir.parent().filter(|path| path.is_dir()).map(PathBuf::from)
+                                    };
+                                    if let Some(directory) = directory {
+                                        std::thread::spawn(move || {
+                                            let _ = super::super::open_folder::open_folder(&directory);
+                                        });
+                                    }
+                                }
+                                #[cfg(target_os = "macos")]
+                                { let _ = std::process::Command::new("open").arg(&output_dir).spawn(); }
+                            }
+                        }
+                    });
+                });
+            });
     }
 }

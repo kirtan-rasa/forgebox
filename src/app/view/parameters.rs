@@ -47,10 +47,7 @@ pub(super) fn parameter_ui(ui: &mut egui::Ui, app: &mut ForgeApp) {
             ui.text_edit_singleline(&mut app.language);
             ui.label(RichText::new("Examples: eng, rus, eng+rus. The corresponding Tesseract language data must be installed.").size(11.0).color(MUTED));
         }
-        ToolId::GenerateQr => {
-            ui.label(RichText::new("Text or URL").size(12.0));
-            ui.add(egui::TextEdit::multiline(&mut app.text).desired_rows(3).hint_text("https://example.com"));
-        }
+        ToolId::GenerateQr => {}
         ToolId::PdfRotate => {
             ui.label(RichText::new("Rotation angle").size(12.0));
             egui::ComboBox::from_id_salt("rotation").selected_text(format!("{}°", app.rotation)).show_ui(ui, |ui| {
@@ -125,33 +122,37 @@ pub(super) fn parameter_ui(ui: &mut egui::Ui, app: &mut ForgeApp) {
         }
         ToolId::VideoConvert => {
             ui.label(RichText::new("Output format").size(12.0));
-            format_combo(ui, &mut app.target_format, &["mp4", "webm", "mkv", "mov"]);
-            ui.add_space(8.0);
-            ui.label(RichText::new("Speed/size balance").size(12.0));
-            egui::ComboBox::from_id_salt("video-preset")
-                .selected_text(match app.video_preset.as_str() {
-                    "balanced" => "Balanced quality and speed",
-                    "smaller" => "Smaller file · slower",
-                    _ => "Fast · best for low-end CPUs",
-                })
-                .width(ui.available_width().min(340.0))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut app.video_preset, "fast".to_owned(), "Fast · best for low-end CPUs");
-                    ui.selectable_value(&mut app.video_preset, "balanced".to_owned(), "Balanced quality and speed");
-                    ui.selectable_value(&mut app.video_preset, "smaller".to_owned(), "Smaller file · slower");
+            format_combo(ui, &mut app.target_format, &["mp4", "webm", "mkv", "mov", "gif"]);
+            if app.target_format.eq_ignore_ascii_case("gif") {
+                gif_parameter_ui(ui, app);
+            } else {
+                ui.add_space(8.0);
+                ui.label(RichText::new("Speed/size balance").size(12.0));
+                egui::ComboBox::from_id_salt("video-preset")
+                    .selected_text(match app.video_preset.as_str() {
+                        "balanced" => "Balanced quality and speed",
+                        "smaller" => "Smaller file · slower",
+                        _ => "Fast · best for low-end CPUs",
+                    })
+                    .width(ui.available_width().min(340.0))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut app.video_preset, "fast".to_owned(), "Fast · best for low-end CPUs");
+                        ui.selectable_value(&mut app.video_preset, "balanced".to_owned(), "Balanced quality and speed");
+                        ui.selectable_value(&mut app.video_preset, "smaller".to_owned(), "Smaller file · slower");
+                    });
+                let mut quality = app.quality.parse::<f32>().unwrap_or(23.0).clamp(18.0, 30.0);
+                ui.add_space(6.0);
+                ui.label(RichText::new(format!("Quality level: {}", quality as i32)).size(12.0)).on_hover_text("CRF setting: lower values produce better quality and larger files.");
+                if ui.add(egui::Slider::new(&mut quality, 18.0..=30.0).integer().show_value(false)).changed() {
+                    app.quality = (quality as i32).to_string();
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("18 · higher quality, larger file").size(11.0).color(MUTED));
+                    ui.label(RichText::new("30 · smaller file, lower quality").size(11.0).color(MUTED));
                 });
-            let mut quality = app.quality.parse::<f32>().unwrap_or(23.0).clamp(18.0, 30.0);
-            ui.add_space(6.0);
-            ui.label(RichText::new(format!("Quality level: {}", quality as i32)).size(12.0)).on_hover_text("CRF setting: lower values produce better quality and larger files.");
-            if ui.add(egui::Slider::new(&mut quality, 18.0..=30.0).integer().show_value(false)).changed() {
-                app.quality = (quality as i32).to_string();
+                ui.label(RichText::new("Default: fast mode and up to two threads to keep the system responsive.").size(11.0).color(MUTED));
+                ui.label(RichText::new("Requires FFmpeg with H.264/AAC for MP4/MOV/MKV or VP9/Opus for WebM.").size(11.0).color(MUTED));
             }
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("18 · higher quality, larger file").size(11.0).color(MUTED));
-                ui.label(RichText::new("30 · smaller file, lower quality").size(11.0).color(MUTED));
-            });
-            ui.label(RichText::new("Default: fast mode and up to two threads to keep the system responsive.").size(11.0).color(MUTED));
-            ui.label(RichText::new("Requires FFmpeg with H.264/AAC for MP4/MOV/MKV or VP9/Opus for WebM.").size(11.0).color(MUTED));
         }
         ToolId::DavinciResolve => {
             ui.label(RichText::new("DaVinci Resolve Linux export profile").size(12.0));
@@ -181,13 +182,7 @@ pub(super) fn parameter_ui(ui: &mut egui::Ui, app: &mut ForgeApp) {
             ui.label(RichText::new("Subtitle streams are not embedded in the MOV. ForgeBox reports discarded tracks and checks the encoded file with FFprobe.").size(11.0).color(MUTED));
         }
         ToolId::VideoSticker => app.video_sticker.render(ui),
-        ToolId::VideoToGif => {
-            ui.horizontal_wrapped(|ui| {
-                labeled_text(ui, "Width", &mut app.width, "480");
-                labeled_text(ui, "Frames per second", &mut app.fps, "12");
-            });
-            ui.label(RichText::new("Palette optimization is automatic. GIF exports are limited to 60 seconds; ForgeBox checks estimated disk space before encoding.").size(11.0).color(MUTED));
-        }
+        ToolId::VideoToGif => gif_parameter_ui(ui, app),
         ToolId::PdfWatermark => {
             ui.label(RichText::new("Select the main PDF on the left and a second PDF to use as a watermark.").size(12.0));
         }
@@ -196,6 +191,16 @@ pub(super) fn parameter_ui(ui: &mut egui::Ui, app: &mut ForgeApp) {
             ui.label(RichText::new("Choose a file and an output folder, then start the conversion.").size(11.0).color(MUTED));
         }
     }
+}
+
+fn gif_parameter_ui(ui: &mut egui::Ui, app: &mut ForgeApp) {
+    ui.add_space(8.0);
+    ui.label(RichText::new("GIF export settings").size(12.0));
+    ui.horizontal_wrapped(|ui| {
+        labeled_text(ui, "Width (px)", &mut app.width, "480");
+        labeled_text(ui, "Frames per second", &mut app.fps, "12");
+    });
+    ui.label(RichText::new("Palette optimization is automatic. GIF exports are limited to 60 seconds; ForgeBox checks estimated disk space before encoding.").size(11.0).color(MUTED));
 }
 
 pub(super) fn format_combo(ui: &mut egui::Ui, selected: &mut String, formats: &[&str]) {

@@ -1,4 +1,5 @@
 use crate::catalog::ToolId;
+use crate::qr::QrCodeOptions;
 use std::path::PathBuf;
 
 macro_rules! string_option {
@@ -233,7 +234,7 @@ pub enum JobOptions {
     ImageCompress { quality: u8 },
     ImagesToPdf { combine: bool, compress: bool, quality: u8 },
     ImageOcr { language: String },
-    GenerateQr { text: String },
+    GenerateQr { options: QrCodeOptions },
     PdfSplit { range: String },
     PdfCompress { profile: PdfCompressionProfile },
     PdfRotate { rotation: PdfRotation },
@@ -298,6 +299,12 @@ impl Job {
     pub fn new(tool: ToolId, files: Vec<PathBuf>, output_dir: PathBuf, options: JobOptions) -> Result<Self, String> {
         if !options.matches_tool(tool) {
             return Err(format!("The settings do not match the selected tool ({tool:?})."));
+        }
+
+        if let JobOptions::GenerateQr { options: qr } = &options {
+            if qr.payload.trim().is_empty() {
+                return Err("Enter the information to encode in the QR code.".into());
+            }
         }
 
         if let JobOptions::VideoSticker { start_ms, end_ms, crop_left, crop_top, zoom_milli, .. } = &options {

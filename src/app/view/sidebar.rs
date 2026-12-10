@@ -1,6 +1,6 @@
 use super::ForgeApp;
 use super::super::theme::*;
-use super::icons::{glyph_text, icon_font};
+use super::icons::{glyph_text, icon_font, paint_davinci_resolve_icon, paint_video_sticker_icon};
 use super::widgets::nav_button;
 use crate::catalog::{Category, TOOLS};
 use eframe::egui::{self, RichText, Stroke, Vec2};
@@ -14,14 +14,28 @@ impl ForgeApp {
                 .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE))
                 .inner_margin(egui::Margin { left: 10.0, right: 10.0, top: 12.0, bottom: 10.0 }))
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add_sized([25.0, 30.0], egui::Label::new(
-                        RichText::new(glyph_text(self.icons_loaded, "󰉋")).font(icon_font(19.0)).color(CYAN)
-                    ).selectable(false));
-                    ui.label(RichText::new("ForgeBox").font(egui::FontId::proportional(17.0)).strong().color(CYAN));
+                ui.vertical_centered(|ui| {
+                    ui.label(
+                        RichText::new("ForgeBox")
+                            .font(egui::FontId::proportional(20.0))
+                            .strong()
+                            .color(CYAN)
+                    );
                 });
-                ui.add_space(12.0);
-                ui.separator();
+                ui.add_space(10.0);
+                // Keep the divider inside the panel's content rectangle.
+                // Using max_rect on both sides preserves the frame's inner
+                // margins at every window size and leaves a clear gap at right.
+                let divider_y = ui.cursor().top() + 0.5;
+                let content_rect = ui.max_rect();
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(content_rect.left(), divider_y),
+                        egui::pos2(content_rect.right(), divider_y),
+                    ],
+                    ui.visuals().widgets.noninteractive.bg_stroke,
+                );
+                ui.add_space(1.0);
                 ui.add_space(8.0);
 
                 // Search follows the same restrained outlined-field treatment as the workspace.
@@ -85,9 +99,24 @@ impl ForgeApp {
                         } else if response.hovered() {
                             ui.painter().rect_filled(rect, 3.0, HOVER_BG);
                         }
-                        ui.painter().text(rect.left_center() + Vec2::new(13.0, 0.0), egui::Align2::LEFT_CENTER,
-                            glyph_text(self.icons_loaded, tool.glyph), icon_font(14.0),
-                            if selected { CYAN } else { MUTED });
+                        if tool.id == crate::catalog::ToolId::DavinciResolve {
+                            paint_davinci_resolve_icon(
+                                ui.painter(),
+                                rect.left_center() + Vec2::new(20.0, 0.0),
+                                16.0,
+                            );
+                        } else if tool.id == crate::catalog::ToolId::VideoSticker {
+                            paint_video_sticker_icon(
+                                ui.painter(),
+                                rect.left_center() + Vec2::new(20.0, 0.0),
+                                16.0,
+                                if selected { CYAN } else { MUTED },
+                            );
+                        } else {
+                            ui.painter().text(rect.left_center() + Vec2::new(13.0, 0.0), egui::Align2::LEFT_CENTER,
+                                glyph_text(self.icons_loaded, tool.glyph), icon_font(14.0),
+                                if selected { CYAN } else { MUTED });
+                        }
                         ui.painter().text(rect.left_center() + Vec2::new(37.0, 0.0), egui::Align2::LEFT_CENTER,
                             tool.name, egui::FontId::proportional(12.5),
                             if selected { TEXT } else { TEXT_SECONDARY });
@@ -97,5 +126,6 @@ impl ForgeApp {
                     }
                 });
             });
+
     }
 }

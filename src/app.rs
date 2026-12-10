@@ -33,6 +33,7 @@ fn install_graceful_shutdown_handlers() {
 }
 
 mod open_folder;
+mod qr_editor;
 mod theme;
 mod video_sticker;
 mod view;
@@ -81,6 +82,7 @@ enum DialogResult {
     Files(Option<Vec<PathBuf>>),
     Folder(Option<PathBuf>),
     Secondary(Option<PathBuf>),
+    QrLogo(Option<PathBuf>),
 }
 
 struct ForgeApp {
@@ -96,7 +98,6 @@ struct ForgeApp {
     output_dir: PathBuf,
     target_format: String,
     audio_bitrate: String,
-    text: String,
     width: String,
     height: String,
     quality: String,
@@ -149,6 +150,7 @@ struct ForgeApp {
     #[cfg(unix)]
     shutdown_wakeup: Option<thread::JoinHandle<()>>,
     video_sticker: video_sticker::VideoStickerEditor,
+    qr_editor: qr_editor::QrCodeEditor,
 }
 
 impl ForgeApp {
@@ -189,7 +191,6 @@ impl ForgeApp {
             output_dir: view::default_output_dir(),
             target_format: "png".into(),
             audio_bitrate: "192".into(),
-            text: String::new(),
             width: "1600".into(),
             height: "1200".into(),
             quality: "82".into(),
@@ -242,6 +243,7 @@ impl ForgeApp {
             #[cfg(unix)]
             shutdown_wakeup: Some(shutdown_wakeup),
             video_sticker: video_sticker::VideoStickerEditor::default(),
+            qr_editor: qr_editor::QrCodeEditor::default(),
         }
     }
 
@@ -252,7 +254,8 @@ impl ForgeApp {
         self.files.clear();
         self.images_order_manually_edited = false;
         self.selection_notice = None;
-        self.wizard_step = 0;
+        self.wizard_step = if id == ToolId::GenerateQr { 1 } else { 0 };
+        if id == ToolId::GenerateQr { self.qr_editor.reset(); }
         self.dragging_file = None;
         self.drag_insert_index = None;
         self.drag_card_size = None;
@@ -264,7 +267,13 @@ impl ForgeApp {
             ToolId::PdfToImages => { self.target_format = "png".into(); self.dpi = "150".into(); },
             ToolId::AudioConvert => { self.target_format = "mp3".into(); self.audio_bitrate = "192".into(); },
             ToolId::ExtractAudio => self.target_format = "mp3".into(),
-            ToolId::VideoConvert => { self.target_format = "mp4".into(); self.quality = "23".into(); self.video_preset = "fast".into(); },
+            ToolId::VideoConvert => {
+                self.target_format = "mp4".into();
+                self.quality = "23".into();
+                self.video_preset = "fast".into();
+                self.width = "480".into();
+                self.fps = "12".into();
+            },
             ToolId::DavinciResolve => self.resolve_profile = "auto".into(),
             ToolId::DataConvert => self.target_format = "json".into(),
             ToolId::VideoToGif => { self.width = "480".into(); self.fps = "12".into(); },
@@ -313,11 +322,17 @@ impl ForgeApp {
     /// Logical step IDs are kept stable: files/content = 0, parameters = 1,
     /// save/run = 2. The visible sequence simply omits step 1 when irrelevant.
     fn wizard_step_sequence(&self) -> Vec<usize> {
-        if self.has_parameter_step() {
+        if self.selected_tool == ToolId::GenerateQr {
+            vec![1, 2]
+        } else if self.has_parameter_step() {
             vec![0, 1, 2]
         } else {
             vec![0, 2]
         }
+    }
+
+    fn can_advance_from_options(&self) -> bool {
+        self.selected_tool != ToolId::GenerateQr || self.qr_editor.options().is_ok()
     }
 
     fn add_files(&mut self, paths: Vec<PathBuf>) {
@@ -447,6 +462,19 @@ impl ForgeApp {
         });
     }
 
+    fn choose_qr_logo(&mut self) {
+        if self.dialog_open { return; }
+        let dialog = rfd::FileDialog::new()
+            .set_title("Choose a QR code logo")
+            .add_filter("Images", &["png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp"]);
+        self.dialog_open = true;
+        let tx = self.dialog_tx.clone();
+        thread::spawn(move || {
+            let path = dialog.pick_file();
+            let _ = tx.send(DialogResult::QrLogo(path));
+        });
+    }
+
     fn poll_dialogs(&mut self) {
         while let Ok(result) = self.dialog_rx.try_recv() {
             self.dialog_open = false;
@@ -458,6 +486,8 @@ impl ForgeApp {
                 DialogResult::Folder(Some(path)) => self.output_dir = path,
                 DialogResult::Secondary(Some(path)) => self.secondary_file = Some(path),
                 DialogResult::Secondary(None) => {},
+                DialogResult::QrLogo(Some(path)) => self.qr_editor.set_logo(Some(path)),
+                DialogResult::QrLogo(None) => {},
                 DialogResult::Files(None) | DialogResult::Folder(None) => {}
             }
         }
@@ -581,7 +611,7 @@ impl ForgeApp {
             ToolId::ImageOcr => JobOptions::ImageOcr {
                 language: if self.language.trim().is_empty() { "eng".into() } else { self.language.trim().to_owned() },
             },
-            ToolId::GenerateQr => JobOptions::GenerateQr { text: self.text.clone() },
+            ToolId::GenerateQr => JobOptions::GenerateQr { options: self.qr_editor.options()? },
             ToolId::PdfSplit => JobOptions::PdfSplit { range: self.pages.trim().to_owned() },
             ToolId::PdfCompress => JobOptions::PdfCompress {
                 profile: PdfCompressionProfile::parse(&self.pdf_profile)?,
@@ -607,6 +637,10 @@ impl ForgeApp {
             ToolId::ExtractAudio => JobOptions::ExtractAudio {
                 format: AudioFormat::parse(&self.target_format)?,
             },
+            ToolId::VideoConvert if self.target_format.eq_ignore_ascii_case("gif") => JobOptions::VideoToGif {
+                width: bounded_u32(&self.width, "GIF width", 64, 1280)? as u16,
+                fps: bounded_u32(&self.fps, "GIF frame rate", 1, 30)? as u8,
+            },
             ToolId::VideoConvert => JobOptions::VideoConvert {
                 format: VideoFormat::parse(&self.target_format)?,
                 preset: VideoPreset::parse(&self.video_preset)?,
@@ -629,8 +663,17 @@ impl ForgeApp {
             | ToolId::PdfToDoc => JobOptions::None,
         };
 
+        // Keep the existing GIF execution path, but expose it as an output
+        // format of the unified Video Converter in the UI.
+        let job_tool = if self.selected_tool == ToolId::VideoConvert
+            && self.target_format.eq_ignore_ascii_case("gif")
+        {
+            ToolId::VideoToGif
+        } else {
+            self.selected_tool
+        };
         Job::new(
-            self.selected_tool,
+            job_tool,
             self.files.clone(),
             self.output_dir.clone(),
             options,
@@ -654,12 +697,6 @@ impl ForgeApp {
             self.wizard_step = 0;
             return;
         }
-        if self.selected_tool == ToolId::GenerateQr && self.text.trim().is_empty() {
-            self.logs.push((false, "Enter text or a URL for the QR code in the Options step.".into()));
-            self.wizard_step = 1;
-            return;
-        }
-
         let job = match self.build_job() {
             Ok(job) => job,
             Err(error) => {
@@ -946,7 +983,7 @@ impl ForgeApp {
     fn can_run(&self) -> bool {
         if self.running { return false; }
         match self.selected_tool {
-            ToolId::GenerateQr => !self.text.trim().is_empty(),
+            ToolId::GenerateQr => self.qr_editor.options().is_ok(),
             ToolId::PdfMerge => self.files.len() >= 2,
             ToolId::PdfSplit | ToolId::PdfReorder => {
                 !self.files.is_empty() && !self.pages.trim().is_empty()
