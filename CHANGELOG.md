@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.7.0 - 2026-12-10
+
 ### Improved
 - Use the ForgeBox app mark in the sidebar, replace mismatched tool glyphs, identify the DaVinci Resolve export with its brand mark, and combine GIF export with Video Converter.
 - Give QR Code Generator a single responsive workspace with no wizard steps, vector-drawn content icons, grouped appearance controls, and a live preview. Hide the large title banner above the existing Video to Sticker editor without changing its layout or behaviour.
