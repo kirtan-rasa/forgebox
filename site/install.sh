@@ -87,13 +87,16 @@ verify_fedora_rpm_signature() {
         fail "The downloaded RPM signing key has an unexpected fingerprint. Refusing to install this package."
 
     mkdir -p "$rpm_database" || fail "Could not create a temporary RPM key database."
-    rpm --dbpath "$rpm_database" --initdb >/dev/null ||
+    # RPM 6 may need to create its transaction lock in a fresh database path.
+    # Run every operation against this private temporary database as root.
+    # The system RPM database is not touched until the verified key is imported below.
+    run_privileged rpm --dbpath "$rpm_database" --initdb >/dev/null ||
         fail "Could not initialise the temporary RPM key database."
-    rpm --dbpath "$rpm_database" --import "$key_file" ||
+    run_privileged rpm --dbpath "$rpm_database" --import "$key_file" ||
         fail "Could not import the verified ForgeBox RPM public key."
 
     signature_log="$TMP_DIR/rpm-signature-check.log"
-    if ! rpmkeys --dbpath "$rpm_database" --checksig --verbose "$package_file" > "$signature_log" 2>&1; then
+    if ! run_privileged rpmkeys --dbpath "$rpm_database" --checksig --verbose "$package_file" > "$signature_log" 2>&1; then
         cat "$signature_log" >&2
         fail "The ForgeBox RPM signature is invalid. The package will not be installed."
     fi
