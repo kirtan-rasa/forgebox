@@ -245,8 +245,12 @@ jobs:
           set -euo pipefail
           EXPECTED_RPM_SIGNING_FINGERPRINT="$TEST_FINGERPRINT"
           TMP_DIR="$TEST_ROOT"
+          PRIVILEGED_LOG="$TEST_ROOT/privileged-calls.log"
           fail() { echo "RPM verification test: \$*" >&2; exit 1; }
-          run_privileged() { "\$@"; }
+          run_privileged() {
+            printf '%s\\n' "\$1" >> "\$PRIVILEGED_LOG"
+            "\$@"
+          }
           EOF
           cat "$TEST_ROOT/verify-rpm-function.sh" >> "$TEST_ROOT/test-rpm-verification.sh"
           cat >> "$TEST_ROOT/test-rpm-verification.sh" <<EOF
@@ -261,6 +265,9 @@ jobs:
           fi
           EOF
           bash "$TEST_ROOT/test-rpm-verification.sh"
+          EXPECTED_PRIVILEGED_CALLS="$(printf 'rpm\\nrpm\\nrpmkeys\\nrpm\\nrpm\\nrpmkeys')"
+          ACTUAL_PRIVILEGED_CALLS="$(cat "$TEST_ROOT/privileged-calls.log")"
+          test "$ACTUAL_PRIVILEGED_CALLS" = "$EXPECTED_PRIVILEGED_CALLS"
       - name: Sign RPM for tagged releases
         if: startsWith(github.ref, 'refs/tags/v')
         env:
