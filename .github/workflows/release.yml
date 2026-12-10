@@ -265,7 +265,7 @@ jobs:
           fi
           EOF
           bash "$TEST_ROOT/test-rpm-verification.sh"
-          EXPECTED_PRIVILEGED_CALLS="$(printf 'rpm\\nrpm\\nrpmkeys\\nrpm\\nrpm\\nrpmkeys')"
+          EXPECTED_PRIVILEGED_CALLS="$(printf 'rpm\nrpm\nrpmkeys\nrpm\nrpm\nrpmkeys')"
           ACTUAL_PRIVILEGED_CALLS="$(cat "$TEST_ROOT/privileged-calls.log")"
           test "$ACTUAL_PRIVILEGED_CALLS" = "$EXPECTED_PRIVILEGED_CALLS"
       - name: Sign RPM for tagged releases
