@@ -212,16 +212,7 @@ command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required."
 
 ARCH="$(uname -m)"
 case "$ARCH" in
-    x86_64)
-        RPM_ARCH="x86_64"
-        DEB_ARCH="amd64"
-        PACMAN_ARCH="x86_64"
-        ;;
-    aarch64|arm64)
-        RPM_ARCH="aarch64"
-        DEB_ARCH="arm64"
-        PACMAN_ARCH=""
-        ;;
+    x86_64|aarch64|arm64) ;;
     *)
         fail "This release supports x86_64 and 64-bit ARM (aarch64) systems only. Detected: $ARCH."
         ;;
