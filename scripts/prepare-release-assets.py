@@ -19,10 +19,17 @@ ASSET_RULES: list[AssetRule] = [
     ("Debian amd64 package", lambda path: path.name.endswith("_amd64.deb")),
     ("Debian arm64 package", lambda path: path.name.endswith("_arm64.deb")),
     ("x86_64 AppImage", lambda path: path.name.lower().endswith("_x86_64.appimage")),
+    ("ARM64 AppImage", lambda path: path.name.lower().endswith("_aarch64.appimage")),
     (
         "x86_64 Arch Pacman package",
         lambda path: path.name.startswith("forgebox-")
         and path.name.endswith("-x86_64.pkg.tar.zst")
+        and not path.name.startswith("forgebox-debug-"),
+    ),
+    (
+        "ARM64 Arch Pacman package",
+        lambda path: path.name.startswith("forgebox-")
+        and path.name.endswith("-aarch64.pkg.tar.zst")
         and not path.name.startswith("forgebox-debug-"),
     ),
     (
@@ -83,7 +90,9 @@ def self_test() -> None:
         "forgebox_0.7.0_amd64.deb",
         "forgebox_0.7.0_arm64.deb",
         "forgebox_0.7.0_x86_64.AppImage",
+        "forgebox_0.7.0_aarch64.AppImage",
         "forgebox-0.7.0-1-x86_64.pkg.tar.zst",
+        "forgebox-0.7.0-1-aarch64.pkg.tar.zst",
         "forgebox-rpm-signing-key.asc",
     }
     ignored = {
