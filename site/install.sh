@@ -340,7 +340,7 @@ for release in releases:
         elif family == "debian":
             matches = name.endswith(f"_{deb_arch}.deb")
         elif family == "arch":
-            matches = pacman_arch is not None and name.endswith(f"-{pacman_arch}.pkg.tar.zst")
+            matches = pacman_arch is not None and name.endswith((f"-{pacman_arch}.pkg.tar.zst", f"-{pacman_arch}.pkg.tar.xz"))
         else:
             matches = False
 
