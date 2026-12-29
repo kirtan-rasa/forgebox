@@ -2,7 +2,7 @@
 
 ## Что собирает и публикует workflow
 
-Основной workflow находится в `.github/workflows/release.yml`. Он собирает четыре установочных пакета:
+Основной workflow находится в `.github/workflows/release.yml`. Он собирает четыре формата пакетов; RPM и DEB — для x86_64 и ARM64 (`aarch64`), AppImage и Arch — пока только для x86_64:
 
 - Fedora RPM;
 - Debian/Ubuntu DEB;
@@ -17,7 +17,7 @@ Workflow запускает `cargo test` и `cargo check`, проверяет п
 
 ## Как работает CI
 
-- Pull request: тесты, проверка исходников и сборка Linux-пакетов.
+- Pull request: тесты на x86_64 и ARM64, integration tests на обеих архитектурах и сборка пакетов.
 - Push в `main`: те же проверки и сборки без публикации релиза.
 - Push тега `v*`: проверки, сборки и публикация GitHub Release.
 - Ручной запуск: доступен через **Actions → ForgeBox Linux builds → Run workflow**.
@@ -57,12 +57,14 @@ git push origin v0.7.0
 
 ## Проверка результата
 
-После публикации откройте вкладку **Releases** и проверьте наличие ровно пяти прикреплённых файлов:
+После публикации откройте вкладку **Releases** и проверьте наличие семи прикреплённых файлов:
 
-- RPM;
-- DEB;
-- AppImage;
-- Arch `.pkg.tar.zst`;
+- RPM x86_64;
+- RPM ARM64 (`aarch64`);
+- DEB amd64;
+- DEB arm64;
+- AppImage x86_64;
+- Arch `.pkg.tar.zst` x86_64;
 - публичный ключ `forgebox-rpm-signing-key.asc`.
 
 Отладочный пакет, метаданные Arch и временные файлы не должны попадать в публичный релиз.
