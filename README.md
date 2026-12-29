@@ -44,13 +44,13 @@ Background removal uses the optional `rembg` CPU backend; its model may be downl
 
 ### Quick install
 
-On supported x86_64 Linux systems, run:
+On supported x86_64 and ARM64 Linux systems, run:
 
 ```bash
 curl -f https://kirtan-rasa.github.io/forgebox/install.sh | sh
 ```
 
-The installer selects the newest published release with a package matching your distribution, verifies the package's SHA-256 digest, and installs it through the native package manager. It supports Fedora versions with a matching RPM build, Debian/Ubuntu-based systems, and Arch-based systems. A POSIX-compatible sh, curl, and sha256sum are required; Python 3 is installed automatically if it is missing. The installer asks for confirmation before making system package changes and requires an interactive terminal; declining makes no package changes. The package manager then runs in automatic-confirmation mode for the transaction you approved, while sudo may still ask for your password. On Fedora, the installer enables RPM Fusion Free and installs the full FFmpeg build required by ForgeBox's video converter.
+The installer selects the newest published release with a package matching your distribution and CPU architecture, verifies the package's SHA-256 digest, and installs it through the native package manager. Fedora and Debian/Ubuntu are supported on x86_64 and ARM64 (aarch64). Arch-based systems are currently supported on x86_64 only. A POSIX-compatible sh, curl, and sha256sum are required; Python 3 is installed automatically if it is missing. The installer asks for confirmation before making system package changes and requires an interactive terminal; declining makes no package changes. The package manager then runs in automatic-confirmation mode for the transaction you approved, while sudo may still ask for your password. On Fedora, the installer enables RPM Fusion Free and installs the full FFmpeg build required by ForgeBox's video converter.
 
 On Arch Linux, keep the system fully updated before installing. The installer does not trigger a system-wide upgrade.
 
@@ -60,12 +60,12 @@ Get individual packages from [GitHub Releases](https://github.com/kirtan-rasa/fo
 
 | Linux distribution | Package | Install |
 |---|---|---|
-| Fedora and RPM-based systems | `.rpm` | `sudo dnf install ./forgebox-*.rpm` |
-| Debian and Ubuntu | `.deb` | `sudo apt install ./forgebox_*.deb` |
+| Fedora and RPM-based systems (x86_64 / ARM64) | `.rpm` | `sudo dnf install ./forgebox-*.rpm` |
+| Debian and Ubuntu (amd64 / arm64) | `.deb` | `sudo apt install ./forgebox_*.deb` |
 | Arch Linux | `.pkg.tar.zst` | `sudo pacman -U ./forgebox-*.pkg.tar.zst` |
 | Compatible x86_64 distributions | `.AppImage` | `chmod +x ./forgebox*.AppImage && ./forgebox*.AppImage` |
 
-The AppImage contains the ForgeBox application and its packaged shared libraries, but not every conversion engine. Install the external utilities required by the tools you use. RPM, DEB, and Arch packages declare the dependencies available in their respective package repositories.
+The AppImage and Arch package are currently x86_64-only. ARM64 Fedora and Debian/Ubuntu users should use the native RPM and DEB packages. The AppImage contains the ForgeBox application and its packaged shared libraries, but not every conversion engine. Install the external utilities required by the tools you use. RPM, DEB, and Arch packages declare the dependencies available in their respective package repositories.
 
 For package details and RPM signature verification, see [Linux packages](docs/LINUX-PACKAGES.md). For DNxHR profiles, Linux requirements, and export limitations, see [DaVinci Resolve export](docs/DAVINCI-RESOLVE.md).
 
