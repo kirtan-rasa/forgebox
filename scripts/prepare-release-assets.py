@@ -29,7 +29,7 @@ ASSET_RULES: list[AssetRule] = [
     (
         "ARM64 Arch Pacman package",
         lambda path: path.name.startswith("forgebox-")
-        and path.name.endswith("-aarch64.pkg.tar.zst")
+        and path.name.endswith(("-aarch64.pkg.tar.zst", "-aarch64.pkg.tar.xz"))
         and not path.name.startswith("forgebox-debug-"),
     ),
     (
@@ -92,11 +92,13 @@ def self_test() -> None:
         "forgebox_0.7.0_x86_64.AppImage",
         "forgebox_0.7.0_aarch64.AppImage",
         "forgebox-0.7.0-1-x86_64.pkg.tar.zst",
-        "forgebox-0.7.0-1-aarch64.pkg.tar.zst",
+        "forgebox-0.7.0-1-aarch64.pkg.tar.xz",
         "forgebox-rpm-signing-key.asc",
     }
     ignored = {
+        "forgebox-0.7.0-1-aarch64.pkg.tar.zst",
         "forgebox-debug-0.7.0-1-x86_64.pkg.tar.zst",
+        "forgebox-debug-0.7.0-1-aarch64.pkg.tar.xz",
         "forgebox-rpm-signing-key-id.txt",
         "PKGBUILD",
         ".SRCINFO",
