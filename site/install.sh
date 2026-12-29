@@ -211,7 +211,21 @@ command -v curl >/dev/null 2>&1 || fail "curl is required."
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required."
 
 ARCH="$(uname -m)"
-[ "$ARCH" = "x86_64" ] || fail "This release currently supports x86_64 systems only. Detected: $ARCH."
+case "$ARCH" in
+    x86_64)
+        RPM_ARCH="x86_64"
+        DEB_ARCH="amd64"
+        PACMAN_ARCH="x86_64"
+        ;;
+    aarch64|arm64)
+        RPM_ARCH="aarch64"
+        DEB_ARCH="arm64"
+        PACMAN_ARCH=""
+        ;;
+    *)
+        fail "This release supports x86_64 and 64-bit ARM (aarch64) systems only. Detected: $ARCH."
+        ;;
+esac
 
 [ -r /etc/os-release ] || fail "Cannot identify this Linux distribution (/etc/os-release is missing)."
 # shellcheck disable=SC1091
@@ -248,6 +262,10 @@ case "${ID-}" in
         esac
         ;;
 esac
+
+if [ "$ARCH" != "x86_64" ] && [ "$PACKAGE_FAMILY" = "arch" ]; then
+    fail "Arch ARM packages are not published yet. ARM64 installer support is currently available for Fedora and Debian/Ubuntu."
+fi
 
 case "$PACKAGE_FAMILY" in
     fedora)
@@ -292,13 +310,13 @@ curl --fail --location --silent --show-error --retry 3 \
     --output "$TMP_DIR/releases.json" \
     "$RELEASES_API"
 
-python3 - "$TMP_DIR/releases.json" "$PACKAGE_FAMILY" "$VERSION_ID" > "$TMP_DIR/asset-info" <<'PY'
+python3 - "$TMP_DIR/releases.json" "$PACKAGE_FAMILY" "$VERSION_ID" "$ARCH" > "$TMP_DIR/asset-info" <<'PY'
 import json
 import os
 import re
 import sys
 
-json_path, family, version = sys.argv[1:]
+json_path, family, version, machine = sys.argv[1:]
 try:
     with open(json_path, "r", encoding="utf-8") as source:
         releases = json.load(source)
@@ -322,12 +340,20 @@ for release in releases:
             continue
         name = asset.get("name") or ""
 
+        if machine == "x86_64":
+            rpm_arch, deb_arch, pacman_arch = "x86_64", "amd64", "x86_64"
+        elif machine in ("aarch64", "arm64"):
+            rpm_arch, deb_arch, pacman_arch = "aarch64", "arm64", None
+        else:
+            print(f"Unsupported CPU architecture: {machine}", file=sys.stderr)
+            sys.exit(1)
+
         if family == "fedora":
-            matches = name.endswith(f".fc{version}.x86_64.rpm")
+            matches = name.endswith(f".fc{version}.{rpm_arch}.rpm")
         elif family == "debian":
-            matches = name.endswith("_amd64.deb")
+            matches = name.endswith(f"_{deb_arch}.deb")
         elif family == "arch":
-            matches = name.endswith("-x86_64.pkg.tar.zst")
+            matches = pacman_arch is not None and name.endswith(f"-{pacman_arch}.pkg.tar.zst")
         else:
             matches = False
 
@@ -397,7 +423,7 @@ for release in releases:
 
 print(
     f"No published ForgeBox package was found for {family} "
-    f"(version {version}, x86_64).",
+    f"(version {version}, architecture {machine}).",
     file=sys.stderr,
 )
 sys.exit(1)
