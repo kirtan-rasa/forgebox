@@ -920,8 +920,56 @@ jobs:
 
           PACKAGE="$(find dist/linux -maxdepth 1 -type f -name '*.pkg.tar.zst' -print -quit)"
           test -n "$PACKAGE"
-          test "$(bsdtar -xOf "$PACKAGE" .PKGINFO | sed -n 's/^arch = //p')" = "aarch64"
-          pacman -Qip "$PACKAGE"
+          echo "Built Pacman package: $PACKAGE"
+          PACKAGE_INFO="$(LC_ALL=C pacman -Qip "$PACKAGE")"
+          printf '%s\n' "$PACKAGE_INFO"
+          if ! grep -Eq '^Architecture[[:space:]]*:[[:space:]]*aarch64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: forgebox-arch-pacman-aarch64
+          path: |
+            dist/linux/*.pkg.tar.zst
+            dist/linux/.SRCINFO
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
+
+  publish-release:
+    name: Publish Linux release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-fedora, build-fedora-arm64, build-deb-appimage-arch, build-deb-arm64, build-arch-pacman, build-appimage-pacman-arm64, build-arch-pacman-arm64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Ensure the tag matches Cargo.toml
+        shell: bash
+        run: |
+          cargo_version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [[ "$tag_version" != "$cargo_version" ]]; then
+            echo "Release tag v${tag_version} does not match Cargo.toml version ${cargo_version}." >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: forgebox-*
+          path: release-assets
+          merge-multiple: true
+      - name: Select public release files
+        run: python3 scripts/prepare-release-assets.py --source release-assets --destination public-release
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          name: ForgeBox ${{ github.ref_name }}
+          prerelease: false
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: public-release/*
+ <<<"$PACKAGE_INFO"; then
+            echo "The generated Pacman package metadata does not declare aarch64." >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: forgebox-arch-pacman-aarch64
