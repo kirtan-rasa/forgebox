@@ -254,10 +254,6 @@ case "${ID-}" in
         ;;
 esac
 
-if [ "$ARCH" != "x86_64" ] && [ "$PACKAGE_FAMILY" = "arch" ]; then
-    fail "Arch ARM packages are not published yet. ARM64 installer support is currently available for Fedora and Debian/Ubuntu."
-fi
-
 case "$PACKAGE_FAMILY" in
     fedora)
         command -v dnf >/dev/null 2>&1 || fail "DNF was not found on this Fedora-based system."
@@ -334,7 +330,7 @@ for release in releases:
         if machine == "x86_64":
             rpm_arch, deb_arch, pacman_arch = "x86_64", "amd64", "x86_64"
         elif machine in ("aarch64", "arm64"):
-            rpm_arch, deb_arch, pacman_arch = "aarch64", "arm64", None
+            rpm_arch, deb_arch, pacman_arch = "aarch64", "arm64", "aarch64"
         else:
             print(f"Unsupported CPU architecture: {machine}", file=sys.stderr)
             sys.exit(1)
