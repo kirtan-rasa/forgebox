@@ -918,8 +918,27 @@ jobs:
             echo "Resolved Arch Linux ARM dependency: $dependency"
           done
 
-          PACKAGE="$(find dist/linux -maxdepth 1 -type f -name '*.pkg.tar.zst' -print -quit)"
-          test -n "$PACKAGE"
+          # Ask makepkg for the exact destination it calculated from its
+          # active configuration, rather than assuming PKGDEST or cwd.
+          PACKAGE_LIST="$(su builder -c "cd '$WORKDIR' && PKGDEST='$WORKDIR' makepkg --packagelist")"
+          printf 'makepkg package list:\n%s\n' "$PACKAGE_LIST"
+          mapfile -t PACKAGE_PATHS <<< "$PACKAGE_LIST"
+          PACKAGE_SOURCE="${PACKAGE_PATHS[0]:-}"
+          test -n "$PACKAGE_SOURCE"
+          if [[ "$PACKAGE_SOURCE" != /* ]]; then
+            PACKAGE_SOURCE="$WORKDIR/$PACKAGE_SOURCE"
+          fi
+          if [[ ! -f "$PACKAGE_SOURCE" ]]; then
+            echo "makepkg reported a package path that does not exist: $PACKAGE_SOURCE" >&2
+            find "$GITHUB_WORKSPACE" -maxdepth 5 -type f -name '*.pkg.tar.*' -print
+            exit 1
+          fi
+
+          PACKAGE="$WORKDIR/$(basename "$PACKAGE_SOURCE")"
+          if [[ "$PACKAGE_SOURCE" != "$PACKAGE" ]]; then
+            cp "$PACKAGE_SOURCE" "$PACKAGE"
+          fi
+          test -s "$PACKAGE"
           echo "Built Pacman package: $PACKAGE"
           PACKAGE_INFO="$(LC_ALL=C pacman -Qip "$PACKAGE")"
           printf '%s\n' "$PACKAGE_INFO"
