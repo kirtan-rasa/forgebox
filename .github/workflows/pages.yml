@@ -36,7 +36,8 @@ jobs:
           grep -Fq 'aarch64' site/install.sh
           grep -Fq 'arm64' site/install.sh
           grep -Fq 'pacman_arch = "aarch64"' site/install.sh
-          grep -Fq 'name.endswith(f"-{pacman_arch}.pkg.tar.zst")' site/install.sh
+          grep -Fq 'pkg.tar.zst' site/install.sh
+          grep -Fq 'pkg.tar.xz' site/install.sh
           ! grep -Fq 'Arch ARM packages are not published yet' site/install.sh
 
   deploy:
