@@ -96,7 +96,6 @@ def self_test() -> None:
         "forgebox-rpm-signing-key.asc",
     }
     ignored = {
-        "forgebox-0.7.0-1-aarch64.pkg.tar.zst",
         "forgebox-debug-0.7.0-1-x86_64.pkg.tar.zst",
         "forgebox-debug-0.7.0-1-aarch64.pkg.tar.xz",
         "forgebox-rpm-signing-key-id.txt",
