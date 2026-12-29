@@ -1,15 +1,15 @@
 # ForgeBox Linux packages
 
-ForgeBox releases provide four Linux distribution formats. RPM and DEB are built for both x86_64 and ARM64 (aarch64); AppImage and Pacman are currently x86_64-only:
+ForgeBox releases provide four Linux distribution formats. RPM, DEB, and AppImage are built for both x86_64 and ARM64 (aarch64). Pacman packages are built for standard Arch Linux on x86_64 and Arch Linux ARM on aarch64:
 
 | Format | Intended systems | Install |
 |---|---|---|
 | RPM | Fedora and other RPM distributions (x86_64 / aarch64) | `sudo dnf install ./forgebox-*.rpm` |
 | DEB | Debian and Ubuntu (amd64 / arm64) | `sudo apt install ./forgebox_*.deb` |
-| Pacman | Arch Linux | `sudo pacman -U ./forgebox-*.pkg.tar.zst` |
-| AppImage | Compatible x86_64 Linux distributions | `chmod +x ./forgebox_*.AppImage && ./forgebox_*.AppImage` |
+| Pacman | Arch Linux (x86_64) and Arch Linux ARM (aarch64) | `sudo pacman -U ./forgebox-*.pkg.tar.zst` |
+| AppImage | Compatible x86_64 and ARM64 Linux distributions | `chmod +x ./forgebox_*.AppImage && ./forgebox_*.AppImage` |
 
-The release includes the installable Arch Pacman package for x86_64. Its `PKGBUILD` and `.SRCINFO` are used and validated inside CI, but are not attached to public releases. Arch Linux ARM packaging is not included yet; ARM64 users should use Fedora or Debian/Ubuntu packages.
+The release includes installable Pacman packages for Arch Linux x86_64 and Arch Linux ARM aarch64. Their `PKGBUILD` and `.SRCINFO` files are validated inside native-architecture CI jobs, but are not attached to public releases.
 
 RPM, DEB, and Pacman packages declare the native libraries and common conversion engines used by ForgeBox. Install them through the distribution's package manager so it can resolve dependencies. LibreOffice and FFmpeg are required runtime dependencies, alongside the image, PDF, OCR, and metadata utilities. The RPM and DEB packages require Tesseract and the English language data used by default OCR. Arch packages include `tesseract`, `tesseract-data-eng`, and `pdftk` for PDF watermarking. Russian OCR data is optional and can be installed from the post-install prompt.
 
@@ -78,7 +78,7 @@ The private key is never published. The small text file containing only the key 
 
 ## Release workflow
 
-The Linux workflow runs x86_64 and ARM64 test jobs, builds RPM and DEB for both architectures, and builds AppImage and a native Arch package for x86_64. It publishes the six architecture-specific packages and the public RPM signing key. Intermediate outputs such as the debug Arch package, `PKGBUILD`, `.SRCINFO`, and temporary source archives remain in the CI artifacts rather than the public release.
+The Linux workflow runs x86_64 and ARM64 tests and builds RPM, DEB, and AppImage for both architectures. It builds Pacman packages in native Arch Linux x86_64 and Arch Linux ARM aarch64 environments. It publishes eight architecture-specific packages and the public RPM signing key. Intermediate outputs such as the debug Arch package, `PKGBUILD`, `.SRCINFO`, and temporary source archives remain in the CI artifacts rather than the public release.
 
 GitHub exposes a SHA-256 digest for each release asset. The one-command installer checks the package digest for every format; Fedora additionally verifies the RPM against the pinned ForgeBox signing-key fingerprint before adding that key to the system RPM trust store.
 
