@@ -1,7 +1,7 @@
 ## Unreleased
 
 ### Improved
-- Add native Linux ARM64 CI and publish Fedora RPM and Debian/Ubuntu DEB packages for `aarch64` alongside existing x86_64 packages.
+- Add native Linux ARM64 CI and publish Fedora RPM, Debian/Ubuntu DEB, AppImage, and Arch Linux ARM Pacman packages for `aarch64` alongside existing x86_64 packages.
 
 ### Fixed
 - Run temporary Fedora RPM signature-database operations through the privileged wrapper so RPM can create its transaction lock on RPM 6 systems.
