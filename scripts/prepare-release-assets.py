@@ -102,6 +102,7 @@ def self_test() -> None:
         ".SRCINFO",
         "default.SRCINFO",
         "forgebox_0.7.0_x86_64.tar.gz",
+        "forgebox_0.7.0_aarch64.tar.gz",
         "forgebox_0.7.0_arm64.tar.gz",
     }
 
