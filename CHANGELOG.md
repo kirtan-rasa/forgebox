@@ -1,4 +1,4 @@
-## Unreleased
+## 0.8.0 - 2026-12-29
 
 ### Improved
 - Add native Linux ARM64 CI and publish Fedora RPM, Debian/Ubuntu DEB, AppImage, and Arch Linux ARM Pacman packages for `aarch64` alongside existing x86_64 packages.
