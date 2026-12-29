@@ -407,7 +407,7 @@ jobs:
           useradd --create-home builder
           WORKDIR="$GITHUB_WORKSPACE/dist/linux"
           chown -R builder:builder "$GITHUB_WORKSPACE/dist"
-          su builder -c "cd '$WORKDIR' && makepkg --nodeps --noconfirm"
+          su builder -c "cd '$WORKDIR' && PKGDEST='$WORKDIR' makepkg --nodeps --noconfirm"
           su builder -c "cd '$WORKDIR' && makepkg --printsrcinfo > .SRCINFO"
           echo "Generated Arch .SRCINFO:"
           cat dist/linux/.SRCINFO
@@ -455,10 +455,511 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
+  test-arm64:
+    name: Test ARM64 source
+    needs: lockfile
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: internal-cargo-lock
+          path: .
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy
+      - name: Verify native ARM64 runner
+        run: |
+          test "$(uname -m)" = "aarch64"
+          rustc --print cfg | grep -Fx 'target_arch="aarch64"'
+      - name: Validate shell scripts
+        run: |
+          find scripts packaging -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+          sh -n site/install.sh
+      - name: Verify installer requires interactive consent
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          if printf 'n\n' | timeout 15s script -q -e -c "sh site/install.sh" /dev/null >"$log" 2>&1; then
+            cat "$log"
+            echo "The installer unexpectedly continued after consent was declined." >&2
+            exit 1
+          fi
+          grep -Fq "Continue with these system changes? [y/N]" "$log"
+          grep -Fq "Installation cancelled. No packages were changed." "$log"
+      - name: Test public release asset selection
+        run: python3 scripts/prepare-release-assets.py --self-test
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config git \
+            libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev \
+            libxi-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev \
+            libdbus-1-dev libfreetype6-dev libfontconfig1-dev \
+            qpdf poppler-utils
+      - name: Prepare native Wayland drag-and-drop backend
+        run: bash scripts/enable-native-wayland-dnd.sh
+      - name: Validate installer scripts and pinned rembg version
+        run: |
+          sh -n site/install.sh
+          bash -n scripts/install-rembg-fedora.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          paths = (Path("site/install.sh"), Path("scripts/install-rembg-fedora.sh"))
+          versions = {}
+          for path in paths:
+              content = path.read_text(encoding="utf-8")
+              match = re.search(r'rembg\[cpu,cli\]==([0-9]+\.[0-9]+\.[0-9]+)', content)
+              if match is None:
+                  raise SystemExit(f"{path} must pin rembg[cpu,cli] to an exact version.")
+              versions[str(path)] = match.group(1)
+
+          if len(set(versions.values())) != 1:
+              raise SystemExit(f"rembg installer versions differ: {versions}")
+          print(f"Both installers pin rembg to {next(iter(versions.values()))}.")
+          PY
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets
+      - name: Run Rust tests
+        run: cargo test --locked
+      - name: Check Rust source
+        run: cargo check --locked
+
+  integration-arm64:
+    name: Test ARM64 conversion integrations
+    needs: [lockfile, test-arm64]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: internal-cargo-lock
+          path: .
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Install conversion engines and fixture fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            imagemagick img2pdf ghostscript qpdf poppler-utils pdftk-java \
+            libreoffice tesseract-ocr tesseract-ocr-eng \
+            libimage-exiftool-perl ffmpeg fonts-dejavu-core
+      - name: Verify required integration commands
+        shell: bash
+        run: |
+          set -euo pipefail
+          for command in convert img2pdf gs qpdf pdfunite pdfseparate pdftoppm pdftk \
+            libreoffice tesseract exiftool ffmpeg; do
+            command -v "$command"
+          done
+      - name: Run real conversion integration tests
+        run: cargo test --locked integration_tests -- --test-threads=1
+
+  build-fedora-arm64:
+    name: Build Fedora ARM64 RPM
+    needs: [lockfile, test-arm64, integration-arm64]
+    runs-on: ubuntu-24.04-arm
+    container: fedora:45
+    steps:
+      - name: Install build tools
+        run: |
+          dnf install -y git tar gzip curl findutils \
+            gcc gcc-c++ make pkgconf-pkg-config dbus-devel \
+            libxkbcommon-devel wayland-devel libX11-devel libXrandr-devel \
+            libXi-devel libXcursor-devel libXinerama-devel mesa-libGL-devel \
+            freetype-devel fontconfig-devel rpm-build rpm-sign gnupg2 \
+            desktop-file-utils
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: internal-cargo-lock
+          path: .
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Prepare native Wayland patch
+        run: bash scripts/enable-native-wayland-dnd.sh
+      - name: Build release binary
+        run: cargo build --release --locked
+      - name: Validate desktop entry and package RPM
+        run: |
+          desktop-file-validate share/forgebox.desktop
+          bash packaging/rpm/build-rpm.sh
+          rpm -qp --requires dist/*.rpm
+          rpm -qpl dist/*.rpm | grep -F '/install-rembg-fedora.sh'
+          test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = "aarch64"
+
+      - name: Resolve RPM runtime dependencies without installing
+        shell: bash
+        run: |
+          set -euo pipefail
+          # FFmpeg with libx264 is provided by RPM Fusion Free, not Fedora's base repos.
+          fedora_version="$(rpm -E %fedora)"
+          dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora_version}.noarch.rpm"
+          dnf makecache
+          DNF_LOG="$(mktemp)"
+          trap 'rm -f "$DNF_LOG"' EXIT
+
+          # --assumeno performs dependency resolution but refuses the
+          # transaction, so the Fedora runner remains unchanged.
+          set +e
+          dnf install --assumeno --nogpgcheck \
+            --setopt=install_weak_deps=False ./dist/*.rpm >"$DNF_LOG" 2>&1
+          dnf_status=$?
+          set -e
+
+          # DNF 5 exits non-zero when --assumeno rejects an otherwise valid
+          # transaction. A transaction summary followed by the expected abort
+          # confirms the dependency solver completed without installing.
+          if grep -Fq 'Transaction Summary:' "$DNF_LOG" \
+            && grep -Fq 'Operation aborted by the user.' "$DNF_LOG"; then
+            echo "DNF resolved the RPM runtime dependencies; the transaction was intentionally declined."
+          elif grep -Fq 'Nothing to do.' "$DNF_LOG"; then
+            echo "DNF reports no additional RPM dependencies are required."
+          else
+            cat "$DNF_LOG"
+            echo "DNF could not resolve the RPM runtime dependencies (exit $dnf_status)." >&2
+            exit 1
+          fi
+
+      - name: Test RPM signing in an isolated environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_ROOT="$(mktemp -d)"
+          trap 'rm -rf "$TEST_ROOT"' EXIT
+          install -d -m 0700 "$TEST_ROOT/gnupg"
+          mkdir -p "$TEST_ROOT/dist"
+
+          cat > "$TEST_ROOT/key.batch" <<'KEY'
+          %no-protection
+          Key-Type: RSA
+          Key-Length: 2048
+          Name-Real: ForgeBox CI Signing Test
+          Name-Email: forgebox-ci@example.invalid
+          Expire-Date: 0
+          %commit
+          KEY
+
+          gpg --batch --homedir "$TEST_ROOT/gnupg" --generate-key "$TEST_ROOT/key.batch"
+          gpg --batch --homedir "$TEST_ROOT/gnupg" --armor --export-secret-keys > "$TEST_ROOT/private.asc"
+          RPM_PACKAGE="$(find dist -maxdepth 1 -type f -name '*.rpm' -print -quit)"
+          test -n "$RPM_PACKAGE"
+          cp "$RPM_PACKAGE" "$TEST_ROOT/unsigned.rpm"
+          cp "$RPM_PACKAGE" "$TEST_ROOT/dist/"
+
+          TEST_FINGERPRINT="$(gpg --batch --homedir "$TEST_ROOT/gnupg" --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test -n "$TEST_FINGERPRINT"
+          RPM_SIGNING_PRIVATE_KEY="$(cat "$TEST_ROOT/private.asc")" \
+            bash scripts/sign-rpm.sh "$TEST_ROOT/dist"
+          test -s "$TEST_ROOT/dist/forgebox-rpm-signing-key.asc"
+          test -s "$TEST_ROOT/dist/forgebox-rpm-signing-key-id.txt"
+
+          # Exercise the same verifier function shipped in the one-command installer.
+          awk '/^verify_fedora_rpm_signature\(\) \{/ { capture=1 } capture { print } capture && /^}/ { exit }' \
+            site/install.sh > "$TEST_ROOT/verify-rpm-function.sh"
+          test -s "$TEST_ROOT/verify-rpm-function.sh"
+          cat > "$TEST_ROOT/test-rpm-verification.sh" <<EOF
+          set -euo pipefail
+          EXPECTED_RPM_SIGNING_FINGERPRINT="$TEST_FINGERPRINT"
+          TMP_DIR="$TEST_ROOT"
+          PRIVILEGED_LOG="$TEST_ROOT/privileged-calls.log"
+          fail() { echo "RPM verification test: \$*" >&2; exit 1; }
+          run_privileged() {
+            printf '%s\\n' "\$1" >> "\$PRIVILEGED_LOG"
+            "\$@"
+          }
+          EOF
+          cat "$TEST_ROOT/verify-rpm-function.sh" >> "$TEST_ROOT/test-rpm-verification.sh"
+          cat >> "$TEST_ROOT/test-rpm-verification.sh" <<EOF
+          verify_fedora_rpm_signature "$TEST_ROOT/dist/forgebox-rpm-signing-key.asc" "$TEST_ROOT/dist/$(basename "$RPM_PACKAGE")" "$TEST_ROOT/rpmdb-valid"
+          if (verify_fedora_rpm_signature "$TEST_ROOT/dist/forgebox-rpm-signing-key.asc" "$TEST_ROOT/unsigned.rpm" "$TEST_ROOT/rpmdb-unsigned"); then
+            echo "The RPM verifier accepted an unsigned package." >&2
+            exit 1
+          fi
+          if (EXPECTED_RPM_SIGNING_FINGERPRINT="0000000000000000000000000000000000000000" verify_fedora_rpm_signature "$TEST_ROOT/dist/forgebox-rpm-signing-key.asc" "$TEST_ROOT/dist/$(basename "$RPM_PACKAGE")" "$TEST_ROOT/rpmdb-wrong-key"); then
+            echo "The RPM verifier accepted an unexpected signing-key fingerprint." >&2
+            exit 1
+          fi
+          EOF
+          bash "$TEST_ROOT/test-rpm-verification.sh"
+          EXPECTED_PRIVILEGED_CALLS="$(printf 'rpm\nrpm\nrpmkeys\nrpm\nrpm\nrpmkeys')"
+          ACTUAL_PRIVILEGED_CALLS="$(cat "$TEST_ROOT/privileged-calls.log")"
+          test "$ACTUAL_PRIVILEGED_CALLS" = "$EXPECTED_PRIVILEGED_CALLS"
+      - name: Sign RPM for tagged releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RPM_SIGNING_PRIVATE_KEY: ${{ secrets.RPM_SIGNING_PRIVATE_KEY }}
+        run: bash scripts/sign-rpm.sh dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: forgebox-fedora-aarch64
+          path: dist/*.rpm
+          if-no-files-found: error
+          retention-days: 14
+
+  build-deb-arm64:
+    name: Build ARM64 Debian package
+    needs: [lockfile, test-arm64, integration-arm64]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: internal-cargo-lock
+          path: .
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Verify native ARM64 runner
+        run: |
+          test "$(uname -m)" = "aarch64"
+          rustc --print cfg | grep -Fx 'target_arch="aarch64"'
+      - name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config git file patchelf desktop-file-utils \
+            libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev \
+            libxi-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev \
+            libdbus-1-dev libfreetype6-dev libfontconfig1-dev
+      - name: Prepare native Wayland patch
+        run: bash scripts/enable-native-wayland-dnd.sh
+      - name: Build release binary
+        run: cargo build --release --locked
+      - name: Verify ARM64 ELF binary
+        run: |
+          file target/release/forgebox
+          readelf -h target/release/forgebox | grep -Fq 'AArch64'
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked --version 0.11.8
+      - name: Build DEB package only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("Cargo.toml")
+          content = path.read_text(encoding="utf-8")
+          original = 'formats = ["deb", "appimage", "pacman"]'
+          if content.count(original) != 1:
+              raise SystemExit("Could not isolate Debian packaging format in Cargo.toml.")
+          path.write_text(content.replace(original, 'formats = ["deb"]', 1), encoding="utf-8")
+          PY
+          rm -rf dist/linux
+          cargo packager --release
+      - name: Validate ARM64 DEB
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEB="$(find dist/linux -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$DEB"
+          test "$(dpkg-deb -f "$DEB" Architecture)" = "arm64"
+          dpkg-deb --info "$DEB"
+          dpkg-deb --contents "$DEB" | grep -F 'usr/bin/forgebox' >/dev/null
+          sudo apt-get --simulate install "./$DEB"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: forgebox-deb-aarch64
+          path: dist/linux/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  build-appimage-pacman-arm64:
+    name: Build ARM64 AppImage and Arch source package
+    needs: [lockfile, test-arm64, integration-arm64]
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: internal-cargo-lock
+          path: .
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Verify native ARM64 runner
+        run: |
+          test "$(uname -m)" = "aarch64"
+          rustc --print cfg | grep -Fx 'target_arch="aarch64"'
+      - name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config git file patchelf desktop-file-utils \
+            xdg-utils libfuse2 squashfs-tools zsync \
+            libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev \
+            libxi-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev \
+            libdbus-1-dev libfreetype6-dev libfontconfig1-dev
+      - name: Prepare native Wayland patch
+        run: bash scripts/enable-native-wayland-dnd.sh
+      - name: Build release binary
+        run: cargo build --release --locked
+      - name: Verify ARM64 ELF binary
+        run: |
+          file target/release/forgebox
+          readelf -h target/release/forgebox | grep -Fq 'AArch64'
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked --version 0.11.8
+      - name: Prepare executable ARM64 AppImage launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          # cargo-packager caches AppRun with mode 0764. Seed the exact native
+          # launcher with verified contents and world-executable permissions.
+          cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
+          mkdir -p "$cache_dir"
+          launcher="$cache_dir/AppRun-aarch64"
+          download="$(mktemp "$cache_dir/AppRun-aarch64.XXXXXX")"
+          trap 'rm -f "$download"' EXIT
+
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-aarch64 \
+            --output "$download"
+          printf '%s  %s\n' \
+            '072f17c0895a85c490282fe5395c5007e5fc75da727e553b3b8fb680feb11578' \
+            "$download" | sha256sum --check --status
+          chmod 0755 "$download"
+          mv -f "$download" "$launcher"
+          test "$(stat -c '%a' "$launcher")" = "755"
+      - name: Build ARM64 AppImage and Pacman source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("Cargo.toml")
+          content = path.read_text(encoding="utf-8")
+          original = 'formats = ["deb", "appimage", "pacman"]'
+          if content.count(original) != 1:
+              raise SystemExit("Could not isolate AppImage and Pacman packaging formats in Cargo.toml.")
+          path.write_text(content.replace(original, 'formats = ["appimage", "pacman"]', 1), encoding="utf-8")
+          PY
+          rm -rf dist/linux
+          cargo packager --release
+      - name: Validate ARM64 AppImage and Pacman source
+        shell: bash
+        run: |
+          set -euo pipefail
+          APPIMAGE="$(find dist/linux -maxdepth 1 -type f -iname '*_aarch64.appimage' -print -quit)"
+          ARCHIVE="$(find dist/linux -maxdepth 1 -type f -name '*_aarch64.tar.gz' -print -quit)"
+          PKGBUILD="dist/linux/PKGBUILD"
+          test -n "$APPIMAGE"
+          test -n "$ARCHIVE"
+          test -s "$PKGBUILD"
+
+          # Verify both the AppImage runtime and the packaged application use AArch64.
+          readelf -h "$APPIMAGE" | grep -Fq 'AArch64'
+          APPIMAGE_CHECK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$APPIMAGE_CHECK_DIR"' EXIT
+          (cd "$APPIMAGE_CHECK_DIR" && "$GITHUB_WORKSPACE/$APPIMAGE" --appimage-extract)
+          APPDIR="$APPIMAGE_CHECK_DIR/squashfs-root"
+          test -x "$APPDIR/AppRun"
+          test -x "$APPDIR/usr/bin/forgebox"
+          readelf -h "$APPDIR/usr/bin/forgebox" | grep -Fq 'AArch64'
+          test -f "$APPDIR/usr/share/applications/forgebox.desktop"
+          test -f "$APPDIR/usr/share/icons/hicolor/256x256/apps/forgebox.png"
+
+          bash packaging/linux/prepare-pacman-pkgbuild.sh "$PKGBUILD"
+          grep -Fq "arch=('aarch64')" "$PKGBUILD"
+          grep -Fq 'depends=(' "$PKGBUILD"
+          grep -Fq 'ffmpeg' "$PKGBUILD"
+          tar -tzf "$ARCHIVE" >/dev/null
+          find dist/linux -maxdepth 1 -type f -printf '%P\n' | sort
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: forgebox-appimage-arch-aarch64
+          path: |
+            dist/linux/*_aarch64.AppImage
+            dist/linux/*_aarch64.tar.gz
+            dist/linux/PKGBUILD
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
+
+  build-arch-pacman-arm64:
+    name: Build Arch Linux ARM Pacman package
+    needs: build-appimage-pacman-arm64
+    runs-on: ubuntu-24.04-arm
+    container: lfdevs/archlinuxarm:base-devel
+    steps:
+      - name: Verify native Arch Linux ARM environment
+        run: |
+          test "$(uname -m)" = "aarch64"
+          pacman-conf Architecture
+      - name: Install Arch packaging tools
+        run: pacman -Syu --noconfirm --needed base-devel git shadow
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: forgebox-appimage-arch-aarch64
+          path: dist/linux
+      - name: Build and validate native ARM64 Pacman package
+        shell: bash
+        run: |
+          set -euo pipefail
+          useradd --create-home builder
+          WORKDIR="$GITHUB_WORKSPACE/dist/linux"
+          chown -R builder:builder "$GITHUB_WORKSPACE/dist"
+          su builder -c "cd '$WORKDIR' && PKGDEST='$WORKDIR' makepkg --nodeps --noconfirm"
+          su builder -c "cd '$WORKDIR' && makepkg --printsrcinfo > .SRCINFO"
+
+          grep -Fq "arch = aarch64" dist/linux/.SRCINFO
+          grep -Fq 'depends = pdftk' dist/linux/.SRCINFO
+          grep -Fq 'depends = ffmpeg' dist/linux/.SRCINFO
+          if grep -Fq 'optdepends = ffmpeg' dist/linux/.SRCINFO; then
+            echo "FFmpeg must not be listed as an optional Arch dependency." >&2
+            exit 1
+          fi
+
+          mapfile -t RUNTIME_DEPENDS < <(sed -n 's/^[[:space:]]*depends = //p' dist/linux/.SRCINFO)
+          test "${#RUNTIME_DEPENDS[@]}" -gt 0
+          for dependency in "${RUNTIME_DEPENDS[@]}"; do
+            if ! pacman -Si "$dependency" >/dev/null 2>&1; then
+              echo "Required Arch Linux ARM package is missing from sync databases: $dependency" >&2
+              exit 1
+            fi
+            echo "Resolved Arch Linux ARM dependency: $dependency"
+          done
+
+          # Ask makepkg for the exact destination it calculated from its
+          # active configuration, rather than assuming PKGDEST or cwd.
+          PACKAGE_LIST="$(su builder -c "cd '$WORKDIR' && PKGDEST='$WORKDIR' makepkg --packagelist")"
+          printf 'makepkg package list:\n%s\n' "$PACKAGE_LIST"
+          mapfile -t PACKAGE_PATHS <<< "$PACKAGE_LIST"
+          PACKAGE_SOURCE="${PACKAGE_PATHS[0]:-}"
+          test -n "$PACKAGE_SOURCE"
+          if [[ "$PACKAGE_SOURCE" != /* ]]; then
+            PACKAGE_SOURCE="$WORKDIR/$PACKAGE_SOURCE"
+          fi
+          if [[ ! -f "$PACKAGE_SOURCE" ]]; then
+            echo "makepkg reported a package path that does not exist: $PACKAGE_SOURCE" >&2
+            find "$GITHUB_WORKSPACE" -maxdepth 5 -type f -name '*.pkg.tar.*' -print
+            exit 1
+          fi
+
+          PACKAGE="$WORKDIR/$(basename "$PACKAGE_SOURCE")"
+          if [[ "$PACKAGE_SOURCE" != "$PACKAGE" ]]; then
+            cp "$PACKAGE_SOURCE" "$PACKAGE"
+          fi
+          test -s "$PACKAGE"
+          echo "Built Pacman package: $PACKAGE"
+          PACKAGE_INFO="$(LC_ALL=C pacman -Qip "$PACKAGE")"
+          printf '%s\n' "$PACKAGE_INFO"
+          if ! grep -Eq '^Architecture[[:space:]]*:[[:space:]]*aarch64$' <<<"$PACKAGE_INFO"; then
+            echo "The generated Pacman package metadata does not declare aarch64." >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: forgebox-arch-pacman-aarch64
+          path: |
+            dist/linux/*.pkg.tar.zst
+            dist/linux/.SRCINFO
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
+
   publish-release:
     name: Publish Linux release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-fedora, build-deb-appimage-arch, build-arch-pacman]
+    needs: [build-fedora, build-fedora-arm64, build-deb-appimage-arch, build-deb-arm64, build-arch-pacman, build-appimage-pacman-arm64, build-arch-pacman-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write

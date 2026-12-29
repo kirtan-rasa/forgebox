@@ -14,13 +14,22 @@ from typing import Callable
 AssetRule = tuple[str, Callable[[Path], bool]]
 
 ASSET_RULES: list[AssetRule] = [
-    ("Fedora RPM", lambda path: path.suffix == ".rpm"),
-    ("Debian package", lambda path: path.suffix == ".deb"),
-    ("AppImage", lambda path: path.suffix.lower() == ".appimage"),
+    ("Fedora x86_64 RPM", lambda path: path.name.endswith(".x86_64.rpm")),
+    ("Fedora ARM64 RPM", lambda path: path.name.endswith(".aarch64.rpm")),
+    ("Debian amd64 package", lambda path: path.name.endswith("_amd64.deb")),
+    ("Debian arm64 package", lambda path: path.name.endswith("_arm64.deb")),
+    ("x86_64 AppImage", lambda path: path.name.lower().endswith("_x86_64.appimage")),
+    ("ARM64 AppImage", lambda path: path.name.lower().endswith("_aarch64.appimage")),
     (
-        "Arch Pacman package",
+        "x86_64 Arch Pacman package",
         lambda path: path.name.startswith("forgebox-")
-        and path.name.endswith(".pkg.tar.zst")
+        and path.name.endswith("-x86_64.pkg.tar.zst")
+        and not path.name.startswith("forgebox-debug-"),
+    ),
+    (
+        "ARM64 Arch Pacman package",
+        lambda path: path.name.startswith("forgebox-")
+        and path.name.endswith("-aarch64.pkg.tar.zst")
         and not path.name.startswith("forgebox-debug-"),
     ),
     (
@@ -76,19 +85,25 @@ def prepare_release_assets(source: Path, destination: Path) -> list[Path]:
 def self_test() -> None:
     """Exercise the allowlist against realistic package and build-output names."""
     expected = {
-        "forgebox-0.6.0-1.fc45.x86_64.rpm",
-        "forgebox_0.6.0_amd64.deb",
-        "forgebox_0.6.0_x86_64.AppImage",
-        "forgebox-0.6.0-1-x86_64.pkg.tar.zst",
+        "forgebox-0.7.0-1.fc45.x86_64.rpm",
+        "forgebox-0.7.0-1.fc45.aarch64.rpm",
+        "forgebox_0.7.0_amd64.deb",
+        "forgebox_0.7.0_arm64.deb",
+        "forgebox_0.7.0_x86_64.AppImage",
+        "forgebox_0.7.0_aarch64.AppImage",
+        "forgebox-0.7.0-1-x86_64.pkg.tar.zst",
+        "forgebox-0.7.0-1-aarch64.pkg.tar.zst",
         "forgebox-rpm-signing-key.asc",
     }
     ignored = {
-        "forgebox-debug-0.6.0-1-x86_64.pkg.tar.zst",
+        "forgebox-debug-0.7.0-1-x86_64.pkg.tar.zst",
         "forgebox-rpm-signing-key-id.txt",
         "PKGBUILD",
         ".SRCINFO",
         "default.SRCINFO",
-        "forgebox_0.6.0_x86_64.tar.gz",
+        "forgebox_0.7.0_x86_64.tar.gz",
+        "forgebox_0.7.0_aarch64.tar.gz",
+        "forgebox_0.7.0_arm64.tar.gz",
     }
 
     with tempfile.TemporaryDirectory(prefix="forgebox-release-assets-test-") as temp:
@@ -109,7 +124,7 @@ def self_test() -> None:
             raise AssertionError("Unexpected files were copied into the public release directory.")
 
         # A duplicate package must fail closed instead of publishing an ambiguous asset set.
-        (source / "unexpected-extra.rpm").write_text("duplicate", encoding="utf-8")
+        (source / "forgebox-0.7.0-2.fc45.x86_64.rpm").write_text("duplicate", encoding="utf-8")
         try:
             select_assets(source)
         except ValueError:
@@ -118,7 +133,7 @@ def self_test() -> None:
             raise AssertionError("The asset selector accepted duplicate RPM files.")
 
         # A missing signing key must also fail closed.
-        (source / "unexpected-extra.rpm").unlink()
+        (source / "forgebox-0.7.0-2.fc45.x86_64.rpm").unlink()
         (source / "forgebox-rpm-signing-key.asc").unlink()
         try:
             select_assets(source)
