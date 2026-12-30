@@ -70,8 +70,10 @@ jobs:
           fi
           grep -Fq "Continue with these system changes? [y/N]" "$log"
           grep -Fq "Installation cancelled. No packages were changed." "$log"
-      - name: Test public release asset selection
+      - name: Test public release asset selection and checksums
         run: python3 scripts/prepare-release-assets.py --self-test
+      - name: Test release notes generation
+        run: python3 scripts/generate-release-notes.py --self-test
       - name: Install native build dependencies
         run: |
           sudo apt-get update
@@ -979,12 +981,20 @@ jobs:
           pattern: forgebox-*
           path: release-assets
           merge-multiple: true
-      - name: Select public release files
+      - name: Select public release files and generate checksums
         run: python3 scripts/prepare-release-assets.py --source release-assets --destination public-release
+      - name: Generate human-readable release notes
+        run: |
+          python3 scripts/generate-release-notes.py \
+            --version "${GITHUB_REF_NAME#v}" \
+            --changelog CHANGELOG.md \
+            --assets public-release \
+            --output release-notes.md
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: ForgeBox ${{ github.ref_name }}
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: release-notes.md
           fail_on_unmatched_files: true
           files: public-release/*

@@ -25,8 +25,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Validate POSIX shell syntax
-        run: sh -n site/install.sh
+      - name: Validate download page and POSIX installer
+        run: |
+          test -s site/index.html
+          grep -Fq 'id="release-content"' site/index.html
+          grep -Fq 'api.github.com/repos/kirtan-rasa/forgebox/releases/latest' site/index.html
+          sh -n site/install.sh
       - name: Check installer metadata handling
         run: |
           grep -Fq 'api.github.com/repos/kirtan-rasa/forgebox/releases' site/install.sh

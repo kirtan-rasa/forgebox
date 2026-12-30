@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import shutil
 import sys
 import tempfile
@@ -79,6 +80,14 @@ def prepare_release_assets(source: Path, destination: Path) -> list[Path]:
         shutil.copy2(asset, target)
         copied.append(target)
 
+    checksum_manifest = destination / "SHA256SUMS.txt"
+    checksum_lines = [
+        f"{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}"
+        for asset in sorted(copied, key=lambda path: path.name)
+    ]
+    checksum_manifest.write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+    copied.append(checksum_manifest)
+
     return copied
 
 
@@ -117,12 +126,22 @@ def self_test() -> None:
 
         copied = prepare_release_assets(source, destination)
         actual = {path.name for path in copied}
-        if actual != expected:
+        expected_with_checksums = expected | {"SHA256SUMS.txt"}
+        if actual != expected_with_checksums:
             raise AssertionError(
                 f"Release asset allowlist mismatch. Expected {sorted(expected)}, got {sorted(actual)}."
             )
-        if {path.name for path in destination.iterdir()} != expected:
+        if {path.name for path in destination.iterdir()} != expected_with_checksums:
             raise AssertionError("Unexpected files were copied into the public release directory.")
+
+        manifest = (destination / "SHA256SUMS.txt").read_text(encoding="utf-8")
+        for line in manifest.splitlines():
+            digest, filename = line.split("  ", 1)
+            actual_digest = hashlib.sha256((destination / filename).read_bytes()).hexdigest()
+            if digest != actual_digest:
+                raise AssertionError(f"Incorrect SHA-256 entry for {filename}.")
+        if len(manifest.splitlines()) != len(expected):
+            raise AssertionError("SHA256SUMS.txt does not cover every published binary asset.")
 
         # A duplicate package must fail closed instead of publishing an ambiguous asset set.
         (source / "forgebox-0.7.0-2.fc45.x86_64.rpm").write_text("duplicate", encoding="utf-8")
